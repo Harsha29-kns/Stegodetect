@@ -1,0 +1,5 @@
+Flask
+Pillow
+pycryptodomex
+numpy
+scipy
