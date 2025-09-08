@@ -53,33 +53,31 @@
                 </div>
             </div>
 
-            <div class="col-lg-6">
-                <div class="card shadow-sm h-100">
-                    <div class="card-header bg-success text-white"><h4>2. Decode & Analyze</h4></div>
-                    <div class="card-body">
-                        <form id="decode-form">
-                            <div id="decode-drop-zone" class="drop-zone mb-3">
-                                <p>Drag & Drop images here to analyze.</p>
-                                <input type="file" id="decode-files" name="files[]" multiple accept=".png,.bmp">
-                                <div id="decode-file-list" class="mt-2"></div>
-                            </div>
-                            <p class="text-muted small">Analysis will be performed against <strong>{{ wordlist_name | default('wordlist.txt') }}</strong>.</p>
-                            <button type="submit" class="btn btn-success w-100">Analyze Files</button>
-                        </form>
-                    </div>
+           <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+        <div class="card-header bg-success text-white"><h4>2. Decode & Analyze</h4></div>
+        <div class="card-body">
+            <form id="decode-form">
+                <div id="decode-drop-zone" class="drop-zone mb-3">
+                    <p>Drag & Drop images here to analyze.</p>
+                    <input type="file" id="decode-files" name="files[]" multiple accept=".png,.bmp">
+                    <div id="decode-file-list" class="mt-2"></div>
                 </div>
-            </div>
-        </div>
-
-        <div id="results-area" class="mt-5" style="display:none;">
-            <div class="d-flex justify-content-center" id="loading-spinner">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-            </div>
-            <div id="results-content"></div>
+                <p class="text-muted small">Analysis will be performed against <strong>{{ wordlist_name | default('wordlist.txt') }}</strong>.</p>
+                <button type="submit" class="btn btn-success w-100">Analyze Files</button>
+            </form>
         </div>
     </div>
+
+    <div id="results-area" class="mt-5" style="display:none;">
+        <div class="d-flex justify-content-center" id="loading-spinner">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+        <div id="results-content"></div>
+    </div>
+</div>
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>

@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function displayDecodeResult(report) {
-        hideLoading();
+        hideLoading(); // This is the key step to hide the main spinner
         let reportHtml = '<h2>Analysis Report</h2>';
         for (const filename in report) {
             const fileReport = report[filename];
@@ -125,6 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const badgeClass = findings.status === 'Success' ? 'bg-success' : 'bg-warning text-dark';
             const suspicionClass = chi.suspicion === 'High' ? 'text-danger fw-bold' : 'text-success';
 
+            // This section correctly generates the report without adding an extra spinner
             reportHtml += `
                 <div class="card mb-4">
                     <div class="card-header"><h4>File: ${filename}</h4></div>
@@ -156,6 +157,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function escapeHtml(text) {
+        // A null or undefined check in case findings.data is empty
+        if (!text) {
+            return '';
+        }
         const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
         return text.replace(/[&<>"']/g, m => map[m]);
     }

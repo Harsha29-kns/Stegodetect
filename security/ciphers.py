@@ -52,14 +52,14 @@ def decrypt_message(payload_str: str, password: str, expected_cipher: str) -> st
             iv = base64.b64decode(payload["iv"])
             cipher = AES.new(key, AES.MODE_CBC, iv)
             decrypted_padded = cipher.decrypt(ciphertext)
-            return unpad(decrypted_padded, AES.block_size).decode()
+            return unpad(decrypted_padded, AES.block_size).decode('utf-8', errors='replace')
         
         elif cipher_name == "ChaCha20":
             nonce = base64.b64decode(payload["nonce"])
             cipher = ChaCha20.new(key=key, nonce=nonce)
-            return cipher.decrypt(ciphertext).decode()
+            return cipher.decrypt(ciphertext).decode('utf-8', errors='replace')
             
         return None
-    except (json.JSONDecodeError, ValueError, KeyError, TypeError):
+    except (json.JSONDecodeError, ValueError, KeyError, TypeError, UnicodeDecodeError):
         # ValueError from unpad means wrong key
         return None
