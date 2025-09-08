@@ -3,3 +3,4 @@ Pillow
 pycryptodomex
 numpy
 scipy
+zlib

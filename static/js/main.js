@@ -5,6 +5,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const fileInput = document.getElementById(fileInputId);
         const fileList = document.getElementById(fileListId);
 
+        if (!dropZone || !fileInput || !fileList) return;
+
         dropZone.addEventListener('click', () => fileInput.click());
         dropZone.addEventListener('dragover', (e) => {
             e.preventDefault();
@@ -28,7 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fileList.innerHTML = '';
         if (fileInput.files.length > 0) {
             const list = document.createElement('ul');
-            list.className = 'list-unstyled';
+            list.className = 'list-unstyled mb-0';
             for (const file of fileInput.files) {
                 const item = document.createElement('li');
                 item.className = 'small text-muted';
@@ -54,6 +56,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const formData = new FormData(this);
         showLoading();
         
+        // Ensure only one secret type is sent
+        const activeTab = document.querySelector('#nav-tab .nav-link.active');
+        if (activeTab.id === 'nav-text-tab') {
+            formData.delete('secret_file');
+        } else {
+            formData.delete('secret_text');
+        }
+
         try {
             const response = await fetch('/encode', { method: 'POST', body: formData });
             const result = await response.json();
@@ -108,14 +118,14 @@ document.addEventListener('DOMContentLoaded', function () {
         resultsContent.innerHTML = `
             <div class="alert alert-success">
                 <h4>Encoding Successful!</h4>
-                <p>Your file(s) are ready for download.</p>
+                <p>Your compressed and encrypted payload has been hidden.</p>
                 <a href="${result.download_url}" class="btn btn-success" download>Download Results</a>
             </div>
         `;
     }
 
     function displayDecodeResult(report) {
-        hideLoading(); // This is the key step to hide the main spinner
+        hideLoading();
         let reportHtml = '<h2>Analysis Report</h2>';
         for (const filename in report) {
             const fileReport = report[filename];
@@ -125,7 +135,30 @@ document.addEventListener('DOMContentLoaded', function () {
             const badgeClass = findings.status === 'Success' ? 'bg-success' : 'bg-warning text-dark';
             const suspicionClass = chi.suspicion === 'High' ? 'text-danger fw-bold' : 'text-success';
 
-            // This section correctly generates the report without adding an extra spinner
+            let dataHtml = '';
+            if (findings.status === 'Success') {
+                if (findings.meta.type === 'text') {
+                    dataHtml = `<p><strong>Extracted Data:</strong></p><pre>${escapeHtml(findings.data)}</pre>`;
+                } else {
+                    // Create a downloadable link for the file
+                    const byteCharacters = atob(findings.data);
+                    const byteNumbers = new Array(byteCharacters.length);
+                    for (let i = 0; i < byteCharacters.length; i++) {
+                        byteNumbers[i] = byteCharacters.charCodeAt(i);
+                    }
+                    const byteArray = new Uint8Array(byteNumbers);
+                    const blob = new Blob([byteArray]);
+                    const url = URL.createObjectURL(blob);
+                    
+                    dataHtml = `<p><strong>Extracted File:</strong></p>
+                                <a href="${url}" download="${escapeHtml(findings.meta.filename || 'recovered-file')}" class="btn btn-sm btn-outline-primary">
+                                    Download ${escapeHtml(findings.meta.filename || 'recovered-file')}
+                                </a>`;
+                }
+            } else {
+                dataHtml = `<p>${findings.message}</p>`;
+            }
+
             reportHtml += `
                 <div class="card mb-4">
                     <div class="card-header"><h4>File: ${filename}</h4></div>
@@ -138,15 +171,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                     <p><strong>Algorithm:</strong> ${findings.algorithm}</p>
                                     <p><strong>Cipher:</strong> ${findings.cipher}</p>
                                     <p><strong>Password Found:</strong> <span class="text-danger fw-bold">${findings.password}</span></p>
-                                    <p><strong>Extracted Data:</strong></p>
-                                    <pre>${escapeHtml(findings.data)}</pre>
+                                    ${dataHtml}
                                 ` : `<p>${findings.message}</p>`}
                             </div>
                             <div class="col-md-6">
                                 <h5>🕵️ Steganalysis</h5>
                                 <hr>
                                 <p><strong>Chi-Square Test (LSB):</strong> <span class="${suspicionClass}">${chi.suspicion} Suspicion</span></p>
-                                <p class="small text-muted" title="${chi.details}">P-Value: ${chi.p_value}</p>
+                                <p class="small text-muted" title="${chi.details}">P-Value: ${chi.p_value || 'N/A'}</p>
                             </div>
                         </div>
                     </div>
@@ -157,10 +189,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function escapeHtml(text) {
-        // A null or undefined check in case findings.data is empty
-        if (!text) {
-            return '';
-        }
+        if (typeof text !== 'string') return '';
         const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
         return text.replace(/[&<>"']/g, m => map[m]);
     }

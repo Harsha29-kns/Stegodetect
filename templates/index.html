@@ -11,7 +11,7 @@
     <div class="container my-4">
         <div class="text-center mb-5">
             <h1>🛡️ Advanced Steganography Suite</h1>
-            <p class="lead">Hide & find data in images with multiple algorithms and ciphers.</p>
+            <p class="lead">Hide & find data in images and audio with multiple algorithms and ciphers.</p>
         </div>
 
         <div class="row g-4">
@@ -21,14 +21,32 @@
                     <div class="card-body">
                         <form id="encode-form">
                             <div id="encode-drop-zone" class="drop-zone mb-3">
-                                <p>Drag & Drop PNG/BMP files here, or click to select.</p>
-                                <input type="file" id="encode-files" name="files[]" multiple accept=".png,.bmp">
+                                <p>Drag & Drop PNG/BMP/WAV files here, or click to select.</p>
+                                <input type="file" id="encode-files" name="files[]" multiple accept=".png,.bmp,.wav">
                                 <div id="encode-file-list" class="mt-2"></div>
                             </div>
-                            <div class="mb-3">
-                                <label for="secret_text" class="form-label">Secret Text</label>
-                                <textarea class="form-control" id="secret_text" name="secret_text" rows="3" required></textarea>
+
+                            <nav>
+                                <div class="nav nav-tabs mb-3" id="nav-tab" role="tablist">
+                                    <button class="nav-link active" id="nav-text-tab" data-bs-toggle="tab" data-bs-target="#nav-text" type="button" role="tab" aria-controls="nav-text" aria-selected="true">Secret Text</button>
+                                    <button class="nav-link" id="nav-file-tab" data-bs-toggle="tab" data-bs-target="#nav-file" type="button" role="tab" aria-controls="nav-file" aria-selected="false">Secret File</button>
+                                </div>
+                            </nav>
+                            <div class="tab-content" id="nav-tabContent">
+                                <div class="tab-pane fade show active" id="nav-text" role="tabpanel" aria-labelledby="nav-text-tab">
+                                    <div class="mb-3">
+                                        <label for="secret_text" class="form-label">Secret Text</label>
+                                        <textarea class="form-control" id="secret_text" name="secret_text" rows="3"></textarea>
+                                    </div>
+                                </div>
+                                <div class="tab-pane fade" id="nav-file" role="tabpanel" aria-labelledby="nav-file-tab">
+                                    <div class="mb-3">
+                                        <label for="secret_file" class="form-label">Secret File</label>
+                                        <input class="form-control" type="file" id="secret_file" name="secret_file">
+                                    </div>
+                                </div>
                             </div>
+                            
                             <div class="mb-3">
                                 <label for="password" class="form-label">Password</label>
                                 <input type="password" class="form-control" id="password" name="password" required>
@@ -54,31 +72,34 @@
             </div>
 
            <div class="col-lg-6">
-    <div class="card shadow-sm h-100">
-        <div class="card-header bg-success text-white"><h4>2. Decode & Analyze</h4></div>
-        <div class="card-body">
-            <form id="decode-form">
-                <div id="decode-drop-zone" class="drop-zone mb-3">
-                    <p>Drag & Drop images here to analyze.</p>
-                    <input type="file" id="decode-files" name="files[]" multiple accept=".png,.bmp">
-                    <div id="decode-file-list" class="mt-2"></div>
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-success text-white"><h4>2. Decode & Analyze</h4></div>
+                    <div class="card-body">
+                        <form id="decode-form">
+                            <div id="decode-drop-zone" class="drop-zone mb-3">
+                                <p>Drag & Drop media here to analyze.</p>
+                                <input type="file" id="decode-files" name="files[]" multiple accept=".png,.bmp,.wav">
+                                <div id="decode-file-list" class="mt-2"></div>
+                            </div>
+                            <p class="text-muted small">Analysis will be performed against <strong>{{ wordlist_name | default('wordlist.txt') }}</strong>.</p>
+                            <button type="submit" class="btn btn-success w-100">Analyze Files</button>
+                        </form>
+                    </div>
                 </div>
-                <p class="text-muted small">Analysis will be performed against <strong>{{ wordlist_name | default('wordlist.txt') }}</strong>.</p>
-                <button type="submit" class="btn btn-success w-100">Analyze Files</button>
-            </form>
-        </div>
-    </div>
-
-    <div id="results-area" class="mt-5" style="display:none;">
-        <div class="d-flex justify-content-center" id="loading-spinner">
-            <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
             </div>
         </div>
-        <div id="results-content"></div>
-    </div>
-</div>
 
+        <div id="results-area" class="mt-5" style="display:none;">
+            <div class="d-flex justify-content-center" id="loading-spinner">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+            <div id="results-content"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

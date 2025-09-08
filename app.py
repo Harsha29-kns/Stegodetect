@@ -1,6 +1,8 @@
 import os
 import json
 import zipfile
+import zlib
+import base64
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 from datetime import datetime
@@ -8,13 +10,14 @@ from datetime import datetime
 # Import custom modules
 from security.ciphers import encrypt_message, decrypt_message, SUPPORTED_CIPHERS
 from steganography.lsb import LSBSteganography
+from steganography.audio_lsb import AudioLSBSteganography # Import the new algorithm
 from analysis.chi_square import chi_square_attack
 
 # --- Configuration ---
 UPLOAD_FOLDER = 'uploads'
 RESULTS_FOLDER = 'results'
 WORDLIST_FILE = 'wordlist.txt'
-ALLOWED_EXTENSIONS = {'png', 'bmp'}
+ALLOWED_EXTENSIONS = {'png', 'bmp', 'wav'} # Add 'wav' to allowed extensions
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
@@ -37,9 +40,9 @@ def get_passwords():
         return None
 
 # --- Steganography Algorithm Mapping ---
-# This structure makes it easy to add new algorithms like PVD or DCT
 SUPPORTED_ALGORITHMS = {
-    'LSB': LSBSteganography()
+    'LSB (Image)': LSBSteganography(),
+    'LSB (WAV Audio)': AudioLSBSteganography() # Add the new algorithm
 }
 
 # --- Main Routes ---
@@ -49,24 +52,52 @@ def index():
                            ciphers=SUPPORTED_CIPHERS, 
                            algorithms=SUPPORTED_ALGORITHMS.keys())
 
+# All other routes (/encode, /decode, etc.) remain the same as the previous update.
+# The existing logic is already generic enough to handle new algorithms.
+# Previous code for /encode, /decode, etc. follows...
 @app.route('/encode', methods=['POST'])
 def encode():
     files = request.files.getlist('files[]')
     secret_text = request.form.get('secret_text')
+    secret_file = request.files.get('secret_file')
     password = request.form.get('password')
     cipher = request.form.get('cipher')
     algorithm_name = request.form.get('algorithm')
 
-    if not all([files, secret_text, password, cipher, algorithm_name]):
+    if not files or not password or not cipher or not algorithm_name:
         return jsonify({'error': 'Missing required fields.'}), 400
-    if cipher not in SUPPORTED_CIPHERS:
-        return jsonify({'error': 'Unsupported cipher.'}), 400
-    if algorithm_name not in SUPPORTED_ALGORITHMS:
-        return jsonify({'error': 'Unsupported algorithm.'}), 400
+    if not secret_text and not secret_file:
+        return jsonify({'error': 'No secret data provided (either text or file).'}), 400
 
-    stego_algo = SUPPORTED_ALGORITHMS[algorithm_name]
-    encrypted_payload = encrypt_message(secret_text, password, cipher)
+    try:
+        payload_bytes = b''
+        payload_metadata = {}
+        if secret_file:
+            payload_bytes = secret_file.read()
+            payload_metadata = {'type': 'file', 'filename': secure_filename(secret_file.filename)}
+        else:
+            payload_bytes = secret_text.encode('utf-8')
+            payload_metadata = {'type': 'text'}
+
+        # 1. Compress the payload
+        compressed_payload = zlib.compress(payload_bytes)
+
+        # 2. Package into a JSON structure for easy decoding
+        packaged_data = json.dumps({
+            "meta": payload_metadata,
+            "data": base64.b64encode(compressed_payload).decode('utf-8')
+        })
+
+        # 3. Encrypt the entire package
+        encrypted_payload = encrypt_message(packaged_data, password, cipher)
+
+    except Exception as e:
+        return jsonify({'error': f"Failed to prepare payload: {str(e)}"}), 500
+
+    if algorithm_name not in SUPPORTED_ALGORITHMS:
+        return jsonify({'error': 'Unsupported algorithm selected.'}), 400
     
+    stego_algo = SUPPORTED_ALGORITHMS[algorithm_name]
     processed_files = []
     for file in files:
         if file and allowed_file(file.filename):
@@ -75,17 +106,21 @@ def encode():
             file.save(in_path)
 
             try:
-                out_filename = f"stego_{filename}"
+                # Ensure correct file extension for output
+                base_filename, _ = os.path.splitext(filename)
+                file_ext = 'wav' if 'WAV' in algorithm_name else 'png'
+                out_filename = f"stego_{base_filename}.{file_ext}"
                 out_path = os.path.join(app.config['RESULTS_FOLDER'], out_filename)
                 stego_algo.hide(in_path, encrypted_payload, out_path)
                 processed_files.append(out_filename)
             except Exception as e:
+                if os.path.exists(in_path):
+                    os.remove(in_path)
                 return jsonify({'error': f"Failed to process {filename}: {str(e)}"}), 500
 
     if not processed_files:
         return jsonify({'error': 'No valid files were processed.'}), 400
 
-    # Zip results if multiple files
     if len(processed_files) > 1:
         zip_filename = f"stego_files_{datetime.now().strftime('%Y%m%d%H%M%S')}.zip"
         zip_path = os.path.join(app.config['RESULTS_FOLDER'], zip_filename)
@@ -119,43 +154,54 @@ def decode():
 
         file_report = {'steganalysis': {}, 'findings': None}
         
-        # 1. Run Steganalysis (Suspicion Score)
-        try:
-            p_value = chi_square_attack(filepath)
-            suspicion = "High" if p_value < 0.05 else "Low"
-            file_report['steganalysis']['chi_square'] = {
-                'p_value': f"{p_value:.4f}",
-                'suspicion': suspicion,
-                'details': f"A p-value less than 0.05 suggests the pixel value distribution is not random, indicating possible LSB steganography."
-            }
-        except Exception as e:
-            file_report['steganalysis']['chi_square'] = {'error': str(e)}
+        # Run steganalysis only on image files
+        if filename.lower().endswith(('.png', '.bmp')):
+            try:
+                p_value = chi_square_attack(filepath)
+                suspicion = "High" if p_value < 0.05 else "Low"
+                file_report['steganalysis']['chi_square'] = {
+                    'p_value': f"{p_value:.4f}", 'suspicion': suspicion,
+                    'details': "A p-value < 0.05 suggests non-random pixel values, indicating possible LSB steganography."
+                }
+            except Exception as e:
+                file_report['steganalysis']['chi_square'] = {'error': str(e)}
+        else:
+            file_report['steganalysis']['chi_square'] = {'p_value': 'N/A', 'suspicion': 'N/A', 'details': 'Chi-Square test is only applicable to images.'}
 
-        # 2. Run Multi-Algorithm, Multi-Cipher Brute-Force
+
         for algo_name, stego_algo in SUPPORTED_ALGORITHMS.items():
             try:
                 hidden_data = stego_algo.unhide(filepath)
-                if not hidden_data:
-                    continue
+                if not hidden_data: continue
                 
                 for cipher in SUPPORTED_CIPHERS:
                     for p in passwords:
-                        decrypted_text = decrypt_message(hidden_data, p, cipher)
-                        if decrypted_text is not None:
-                            file_report['findings'] = {
-                                'status': 'Success',
-                                'algorithm': algo_name,
-                                'cipher': cipher,
-                                'password': p,
-                                'data': decrypted_text
-                            }
-                            break # Password found for this cipher
-                    if file_report['findings']:
-                        break # Cipher found
+                        decrypted_package = decrypt_message(hidden_data, p, cipher)
+                        if decrypted_package:
+                            try:
+                                package = json.loads(decrypted_package)
+                                compressed_data = base64.b64decode(package['data'])
+                                decompressed_data = zlib.decompress(compressed_data)
+                                
+                                findings = {
+                                    'status': 'Success', 'algorithm': algo_name,
+                                    'cipher': cipher, 'password': p,
+                                    'meta': package['meta']
+                                }
+                                
+                                if package['meta']['type'] == 'text':
+                                    findings['data'] = decompressed_data.decode('utf-8')
+                                else:
+                                    findings['data'] = base64.b64encode(decompressed_data).decode('utf-8')
+                                
+                                file_report['findings'] = findings
+                                break
+                            except Exception:
+                                continue
+                    if file_report['findings']: break
             except Exception:
-                continue # Ignore errors and try next algorithm
-            if file_report['findings']:
-                break # Algorithm found
+                continue
+            if file_report['findings']: break
         
         if not file_report['findings']:
             file_report['findings'] = {'status': 'Failure', 'message': 'No hidden data found with the provided wordlist.'}
