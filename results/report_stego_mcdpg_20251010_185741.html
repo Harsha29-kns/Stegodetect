@@ -1,0 +1,38 @@
+
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+  <meta charset='UTF-8' />
+  <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+  <title>Steganalysis Report - stego_mcdpg.png</title>
+  <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css' rel='stylesheet'>
+  <style> body { padding: 20px; } </style>
+  </head>
+<body>
+  <h1>Steganalysis Report</h1>
+  <p class='text-muted'>File: <strong>stego_mcdpg.png</strong></p>
+  <hr/>
+  
+        <h3>Chi-Square Test</h3>
+        <p><strong>P-Value:</strong> 0 &nbsp; <strong>Suspicion:</strong> High</p>
+        <p class='small text-muted'>A p-value &lt; 0.05 suggests non-random pixel values, indicating possible LSB steganography.</p>
+        
+  <hr/>
+  
+        <h3>AI Steganalysis</h3>
+        <p><strong>Score:</strong> 84.3 / 100 &nbsp; <strong>Level:</strong> High</p>
+        <p><strong>Reasons:</strong></p>
+        <ul><li>Balanced LSB distribution suggests possible embedding</li><li>Even/odd parity appears unusually uniform</li></ul>
+        <details><summary>Feature values</summary>
+        <table class='table table-sm table-bordered'><thead><tr><th>Feature</th><th>Value</th></tr></thead><tbody><tr><td>entropy_b</td><td>7.632765984647582</td></tr><tr><td>entropy_g</td><td>7.649020988355522</td></tr><tr><td>entropy_r</td><td>7.708376859537339</td></tr><tr><td>eo_imbalance_b</td><td>0.047617521253370085</td></tr><tr><td>eo_imbalance_g</td><td>0.0008690108590742185</td></tr><tr><td>eo_imbalance_r</td><td>0.005730485542009908</td></tr><tr><td>lsb_ratio_b</td><td>0.523808760626685</td></tr><tr><td>lsb_ratio_g</td><td>0.4995654945704629</td></tr><tr><td>lsb_ratio_r</td><td>0.49713475722899503</td></tr><tr><td>neighbor_corr_b</td><td>0.9760158061981201</td></tr><tr><td>neighbor_corr_g</td><td>0.9715285897254944</td></tr><tr><td>neighbor_corr_r</td><td>0.9685189127922058</td></tr><tr><td>texture_std</td><td>73.39877419959517</td></tr></tbody></table>
+        </details>
+        
+  <hr/>
+  
+            <h3>Decoding Result</h3>
+            <p><strong>Algorithm:</strong> PVD (Image) &nbsp; <strong>Cipher:</strong> AES-256 (CBC)</p>
+            <p><strong>Password:</strong> 741</p>
+            <pre class='bg-dark text-white p-2 rounded'>ss</pre>
+            
+</body>
+</html>

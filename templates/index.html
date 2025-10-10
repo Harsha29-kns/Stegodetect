@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Steganography Suite</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <meta name="color-scheme" content="light dark">
+  </head>
+<body>
+    <nav class="navbar navbar-expand-lg app-navbar">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="#">
+                <span class="logo">🛡️</span>
+                <span>Stego Suite</span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent" aria-controls="navContent" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navContent">
+                <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-3">
+                    <li class="nav-item"><a class="nav-link" href="#encode">Encode</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#decode">Analyze</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#results">Results</a></li>
+                    <li class="nav-item">
+                        <button id="theme-toggle" class="btn btn-sm btn-outline-primary" type="button">Toggle Theme</button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="container text-center">
+            <h1 class="hero-title">Advanced Steganography Suite</h1>
+            <p class="hero-subtitle">Hide & discover data in images and audio with multiple algorithms and ciphers. Now with AI-assisted steganalysis and one‑click reports.</p>
+        </div>
+    </header>
+
+    <main class="container my-5">
+        <div class="row g-4">
+            <section id="encode" class="col-lg-6">
+                <div class="card glass h-100">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <h4 class="mb-0">1. Encode (Hide Data)</h4>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary">PNG / BMP / WAV</span>
+                    </div>
+                    <div class="card-body">
+                        <form id="encode-form">
+                            <div id="encode-drop-zone" class="drop-zone mb-3">
+                                <div class="dz-icon">⬆️</div>
+                                <p class="mb-1">Drag & Drop files here</p>
+                                <p class="small text-muted">or click to select PNG, BMP, or WAV</p>
+                                <input type="file" id="encode-files" name="files[]" multiple accept=".png,.bmp,.wav">
+                                <div id="encode-file-list" class="mt-2"></div>
+                            </div>
+
+                            <ul class="nav nav-pills mb-3" id="nav-tab" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active" id="nav-text-tab" data-bs-toggle="tab" data-bs-target="#nav-text" type="button" role="tab" aria-controls="nav-text" aria-selected="true">Secret Text</button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link" id="nav-file-tab" data-bs-toggle="tab" data-bs-target="#nav-file" type="button" role="tab" aria-controls="nav-file" aria-selected="false">Secret File</button>
+                                </li>
+                            </ul>
+                            <div class="tab-content" id="nav-tabContent">
+                                <div class="tab-pane fade show active" id="nav-text" role="tabpanel" aria-labelledby="nav-text-tab">
+                                    <div class="mb-3">
+                                        <label for="secret_text" class="form-label">Secret Text</label>
+                                        <textarea class="form-control" id="secret_text" name="secret_text" rows="4" placeholder="Enter the message to hide..."></textarea>
+                                    </div>
+                                </div>
+                                <div class="tab-pane fade" id="nav-file" role="tabpanel" aria-labelledby="nav-file-tab">
+                                    <div class="mb-3">
+                                        <label for="secret_file" class="form-label">Secret File</label>
+                                        <input class="form-control" type="file" id="secret_file" name="secret_file">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="algorithm" class="form-label">Algorithm</label>
+                                    <select class="form-select" id="algorithm" name="algorithm">
+                                        {% for algo in algorithms %}<option>{{ algo }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="cipher" class="form-label">Encryption Cipher</label>
+                                    <select class="form-select" id="cipher" name="cipher">
+                                        {% for c in ciphers %}<option>{{ c }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label for="password" class="form-label">Password</label>
+                                    <input type="password" class="form-control" id="password" name="password" placeholder="Strong password" required>
+                                </div>
+                            </div>
+
+                            <div class="d-grid mt-3">
+                                <button type="submit" class="btn btn-primary">Encode Files</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <section id="decode" class="col-lg-6">
+                <div class="card glass h-100">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <h4 class="mb-0">2. Decode & Analyze</h4>
+                        <span class="badge rounded-pill bg-success-subtle text-success">AI & Chi‑Square</span>
+                    </div>
+                    <div class="card-body">
+                        <form id="decode-form">
+                            <div id="decode-drop-zone" class="drop-zone mb-3">
+                                <div class="dz-icon">🔍</div>
+                                <p class="mb-1">Drag & Drop media to analyze</p>
+                                <p class="small text-muted">PNG, BMP, or WAV</p>
+                                <input type="file" id="decode-files" name="files[]" multiple accept=".png,.bmp,.wav">
+                                <div id="decode-file-list" class="mt-2"></div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                                <span>Wordlist:</span>
+                                <strong>{{ wordlist_name | default('wordlist.txt') }}</strong>
+                            </div>
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-success">Analyze Files</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section id="results" class="mt-5">
+            <div id="results-area" style="display:none;">
+                <div id="loading-indicator" class="card glass p-3">
+                    <p class="text-center mb-2"><strong id="progress-text">Analyzing... 0%</strong></p>
+                    <div class="progress" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" style="height: 16px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" id="progress-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div id="results-content" class="mt-4"></div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="app-footer">
+        <div class="container d-flex justify-content-between align-items-center">
+            <span class="small text-muted">© {{ datetime.utcnow().year if datetime else '' }} Stego Suite</span>
+            <a class="small" href="#encode">Back to top ↑</a>
+        </div>
+    </footer>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        window.__appConfig = { ciphers: {{ ciphers|tojson }}, algorithms: {{ algorithms|tojson }} };
+    </script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
