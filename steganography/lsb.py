@@ -56,8 +56,9 @@ class LSBSteganography(BaseSteganography):
             for color_val in pixel:
                 binary_data += str(color_val & 1)
                 
-                # Optimization: check for delimiter as we go
-                if delimiter_binary in binary_data:
+                # OPTIMIZED: Check if the end of the string matches the delimiter
+                # This is much faster than searching the whole string every time.
+                if binary_data.endswith(delimiter_binary):
                     payload_binary = binary_data.split(delimiter_binary)[0]
                     return self._binary_to_text(payload_binary)
         return None

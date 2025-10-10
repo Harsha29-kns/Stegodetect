@@ -4,3 +4,4 @@ pycryptodomex
 numpy
 scipy
 zlib
+reportlab

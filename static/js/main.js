@@ -1,4 +1,27 @@
 document.addEventListener('DOMContentLoaded', function () {
+    // Theme Toggle
+    const themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+        const preferred = localStorage.getItem('theme') || 'auto';
+        applyTheme(preferred);
+        themeToggle.addEventListener('click', () => {
+            const current = localStorage.getItem('theme') || 'auto';
+            const next = current === 'dark' ? 'light' : (current === 'light' ? 'auto' : 'dark');
+            localStorage.setItem('theme', next);
+            applyTheme(next);
+            showToast(`Theme: ${next}`);
+        });
+    }
+
+    function applyTheme(mode){
+        if (mode === 'dark') {
+            document.documentElement.style.colorScheme = 'dark';
+        } else if (mode === 'light') {
+            document.documentElement.style.colorScheme = 'light';
+        } else {
+            document.documentElement.style.colorScheme = 'light dark';
+        }
+    }
     // --- Drag and Drop Logic ---
     function setupDropZone(dropZoneId, fileInputId, fileListId) {
         const dropZone = document.getElementById(dropZoneId);
@@ -49,14 +72,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const decodeForm = document.getElementById('decode-form');
     const resultsArea = document.getElementById('results-area');
     const resultsContent = document.getElementById('results-content');
-    const loadingSpinner = document.getElementById('loading-spinner');
+    const loadingIndicator = document.getElementById('loading-indicator');
+    const progressBar = document.getElementById('progress-bar');
+    const progressText = document.getElementById('progress-text');
+    let progressInterval;
 
     encodeForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         const formData = new FormData(this);
-        showLoading();
-        
-        // Ensure only one secret type is sent
+        startProgress("Encoding...");
+
         const activeTab = document.querySelector('#nav-tab .nav-link.active');
         if (activeTab.id === 'nav-text-tab') {
             formData.delete('secret_file');
@@ -66,14 +91,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         try {
             const response = await fetch('/encode', { method: 'POST', body: formData });
-            const result = await response.json();
-            
+            completeProgress();
             if (!response.ok) {
+                const result = await response.json();
                 throw new Error(result.error || 'An unknown error occurred.');
             }
-            
+            const result = await response.json();
             displayEncodeResult(result);
         } catch (error) {
+            completeProgress();
             displayError(error.message);
         }
     });
@@ -81,66 +107,126 @@ document.addEventListener('DOMContentLoaded', function () {
     decodeForm.addEventListener('submit', async function (e) {
         e.preventDefault();
         const formData = new FormData(this);
-        showLoading();
+        startProgress("Analyzing...");
 
         try {
             const response = await fetch('/decode', { method: 'POST', body: formData });
-            const result = await response.json();
-            
             if (!response.ok) {
-                throw new Error(result.error || 'An unknown error occurred.');
+                // Try to parse JSON error, but fall back to status text
+                try {
+                    const result = await response.json();
+                    throw new Error(result.error || `Request failed (${response.status})`);
+                } catch (_) {
+                    throw new Error(`Request failed (${response.status})`);
+                }
             }
-            
+            // Attempt to parse JSON safely
+            let result;
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                result = await response.json();
+            } else {
+                const text = await response.text();
+                try { result = JSON.parse(text); } catch { throw new Error('Unexpected response format'); }
+            }
             displayDecodeResult(result);
         } catch (error) {
-            displayError(error.message);
+            displayError(error.message || 'Analysis failed');
+        } finally {
+            completeProgress();
         }
     });
     
-    // --- Display Logic ---
-    function showLoading() {
+    // --- Display & Progress Logic ---
+    function startProgress(actionText = "Processing...") {
         resultsArea.style.display = 'block';
-        loadingSpinner.style.display = 'flex';
+        loadingIndicator.style.display = 'block';
         resultsContent.innerHTML = '';
+        let width = 0;
+        clearInterval(progressInterval);
+        progressInterval = setInterval(() => {
+            width += 1;
+            if (width >= 99) {
+                clearInterval(progressInterval);
+            }
+            const percent = Math.round(width);
+            progressBar.style.width = percent + '%';
+            progressBar.setAttribute('aria-valuenow', percent);
+            progressText.textContent = `${actionText} ${percent}%`;
+        }, 50);
     }
 
-    function hideLoading() {
-        loadingSpinner.style.display = 'none';
+    function completeProgress() {
+        clearInterval(progressInterval);
+        progressBar.style.width = '100%';
+        progressBar.setAttribute('aria-valuenow', 100);
+        progressText.textContent = "Complete: 100%";
+        setTimeout(() => {
+            loadingIndicator.style.display = 'none';
+        }, 500);
     }
 
     function displayError(message) {
-        hideLoading();
-        resultsContent.innerHTML = `<div class="alert alert-danger">${message}</div>`;
+        resultsContent.innerHTML = `<div class="alert alert-danger mt-4">${message}</div>`;
+        showToast(message, 'danger');
     }
 
     function displayEncodeResult(result) {
-        hideLoading();
         resultsContent.innerHTML = `
             <div class="alert alert-success">
                 <h4>Encoding Successful!</h4>
                 <p>Your compressed and encrypted payload has been hidden.</p>
-                <a href="${result.download_url}" class="btn btn-success" download>Download Results</a>
+                <a href="${result.download_url}" class="btn btn-primary" download>Download Results</a>
             </div>
         `;
     }
 
     function displayDecodeResult(report) {
-        hideLoading();
         let reportHtml = '<h2>Analysis Report</h2>';
         for (const filename in report) {
             const fileReport = report[filename];
             const findings = fileReport.findings;
-            const chi = fileReport.steganalysis.chi_square;
-            
-            const badgeClass = findings.status === 'Success' ? 'bg-success' : 'bg-warning text-dark';
-            const suspicionClass = chi.suspicion === 'High' ? 'text-danger fw-bold' : 'text-success';
+            const chi = fileReport.steganalysis.chi_square || {}; // Ensure chi is an object
+            const ai = fileReport.ai || {};
 
+            // --- THIS IS THE FIX ---
+            // It correctly builds the steganalysis part of the report, even if there was an error.
+            let steganalysisHtml = '';
+            if (chi.error) {
+                steganalysisHtml = `<p class="text-danger"><strong>Chi-Square Test Error:</strong> ${escapeHtml(chi.error)}</p>`;
+            } else {
+                const suspicion = chi.suspicion || 'N/A';
+                const suspicionClass = suspicion === 'High' ? 'text-danger fw-bold' : (suspicion === 'Low' ? 'text-success' : '');
+                steganalysisHtml = `
+                    <p><strong>Chi-Square Test (LSB):</strong> <span class="${suspicionClass}">${suspicion} Suspicion</span></p>
+                    <p class="small text-muted" title="${chi.details || ''}">P-Value: ${chi.p_value || 'N/A'}</p>
+                `;
+            }
+            // --- END OF FIX ---
+
+            const badgeClass = findings.status === 'Success' ? 'bg-success' : 'bg-secondary';
+            let aiHtml = '';
+            if (ai.error) {
+                aiHtml = `<p class="text-danger"><strong>AI Analysis Error:</strong> ${escapeHtml(ai.error)}</p>`;
+            } else if (ai.level) {
+                const lvl = escapeHtml(ai.level);
+                aiHtml = `
+                    <p><strong>AI Suspicion:</strong> <span class="badge ${lvl==='High'?'bg-danger':(lvl==='Medium'?'bg-warning text-dark':'bg-success')}">${lvl}</span>
+                    ${ai.score !== undefined ? `&nbsp;<span class="text-muted small">(${ai.score}/100)</span>` : ''}</p>
+                    ${Array.isArray(ai.reasons) && ai.reasons.length ? `<ul>${ai.reasons.map(r=>`<li>${escapeHtml(r)}</li>`).join('')}</ul>` : '<p class="small text-muted">No dominant reasons</p>'}
+                    <details><summary>Show features</summary>
+                        <table class="table table-sm table-bordered"><thead><tr><th>Feature</th><th>Value</th></tr></thead><tbody>
+                        ${ai.features ? Object.entries(ai.features).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(String(v))}</td></tr>`).join('') : ''}
+                        </tbody></table>
+                    </details>
+                `;
+            }
+            
             let dataHtml = '';
             if (findings.status === 'Success') {
                 if (findings.meta.type === 'text') {
-                    dataHtml = `<p><strong>Extracted Data:</strong></p><pre>${escapeHtml(findings.data)}</pre>`;
+                    dataHtml = `<p><strong>Extracted Data:</strong></p><pre class="bg-dark text-white p-2 rounded">${escapeHtml(findings.data)}</pre>`;
                 } else {
-                    // Create a downloadable link for the file
                     const byteCharacters = atob(findings.data);
                     const byteNumbers = new Array(byteCharacters.length);
                     for (let i = 0; i < byteCharacters.length; i++) {
@@ -156,7 +242,8 @@ document.addEventListener('DOMContentLoaded', function () {
                                 </a>`;
                 }
             } else {
-                dataHtml = `<p>${findings.message}</p>`;
+                const alertClass = (chi.suspicion === 'High') ? 'alert-warning' : 'alert-info';
+                dataHtml = `<div class="alert ${alertClass}">${findings.message}</div>`;
             }
 
             reportHtml += `
@@ -164,21 +251,25 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="card-header"><h4>File: ${filename}</h4></div>
                     <div class="card-body">
                         <div class="row">
-                            <div class="col-md-6">
+                            <div class="col-md-7">
                                 <h5><span class="badge ${badgeClass}">${findings.status}</span> Decoding Result</h5>
                                 <hr>
                                 ${findings.status === 'Success' ? `
                                     <p><strong>Algorithm:</strong> ${findings.algorithm}</p>
                                     <p><strong>Cipher:</strong> ${findings.cipher}</p>
-                                    <p><strong>Password Found:</strong> <span class="text-danger fw-bold">${findings.password}</span></p>
+                                    <p><strong>Password Found:</strong> <span class="text-success fw-bold">${findings.password}</span></p>
                                     ${dataHtml}
-                                ` : `<p>${findings.message}</p>`}
+                                ` : dataHtml}
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-5">
                                 <h5>🕵️ Steganalysis</h5>
                                 <hr>
-                                <p><strong>Chi-Square Test (LSB):</strong> <span class="${suspicionClass}">${chi.suspicion} Suspicion</span></p>
-                                <p class="small text-muted" title="${chi.details}">P-Value: ${chi.p_value || 'N/A'}</p>
+                                ${steganalysisHtml}
+                                <hr>
+                                ${aiHtml}
+                                <div class="mt-3">
+                                    <button class="btn btn-outline-secondary btn-sm" onclick='downloadReport(${JSON.stringify(filename)}, ${JSON.stringify(fileReport)})'>Download Report</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -186,6 +277,43 @@ document.addEventListener('DOMContentLoaded', function () {
             `;
         }
         resultsContent.innerHTML = reportHtml;
+    }
+
+    window.downloadReport = async function(filename, fileReport) {
+        try {
+            const response = await fetch('/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename, report: fileReport })
+            });
+            if (!response.ok) {
+                const res = await response.json();
+                throw new Error(res.error || 'Failed to generate report');
+            }
+            const res = await response.json();
+            const a = document.createElement('a');
+            a.href = res.download_url;
+            a.download = '';
+            a.click();
+            showToast('Report generated');
+        } catch (e) {
+            displayError(e.message);
+        }
+    }
+
+    function showToast(message, variant = 'primary'){
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = 'toast align-items-center border-0 show mt-2';
+        el.setAttribute('role', 'alert');
+        el.innerHTML = `
+            <div class="d-flex">
+                <div class="toast-body">${escapeHtml(message)}</div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>`;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
     }
 
     function escapeHtml(text) {

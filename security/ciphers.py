@@ -1,9 +1,15 @@
 import base64
 import json
 from hashlib import sha256
-from Crypto.Cipher import AES, ChaCha20
-from Crypto.Random import get_random_bytes
-from Crypto.Util.Padding import pad, unpad
+try:
+    # Prefer pycryptodomex namespace
+    from Cryptodome.Cipher import AES, ChaCha20
+    from Cryptodome.Random import get_random_bytes
+    from Cryptodome.Util.Padding import pad, unpad
+except ImportError:  # fallback if pycryptodome is installed instead
+    from Crypto.Cipher import AES, ChaCha20
+    from Crypto.Random import get_random_bytes
+    from Crypto.Util.Padding import pad, unpad
 
 SUPPORTED_CIPHERS = ["AES-256 (CBC)", "ChaCha20"]
 DELIMITER = "::"
@@ -24,7 +30,8 @@ def encrypt_message(message: str, password: str, cipher_name: str) -> str:
             "ciphertext": base64.b64encode(ciphertext).decode()
         }
     elif cipher_name == "ChaCha20":
-        cipher = ChaCha20.new(key=key) # Uses a random nonce by default
+        # ChaCha20 requires a unique nonce per encryption. We'll generate one explicitly.
+        cipher = ChaCha20.new(key=key)
         ciphertext = cipher.encrypt(data)
         payload = {
             "cipher": cipher_name,

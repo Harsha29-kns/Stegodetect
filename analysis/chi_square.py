@@ -16,36 +16,35 @@ def chi_square_attack(image_path: str, channel='r') -> float:
     if channel not in channel_map:
         raise ValueError("Channel must be 'r', 'g', or 'b'.")
     
-    # Extract pixel data for the specified channel
     pixels = np.array(image)
     channel_data = pixels[:, :, channel_map[channel]].flatten()
 
     # Create pairs of values (e.g., 2k and 2k+1)
-    # LSB steganography affects these pairs' frequencies
     pairs = {}
     for i in range(0, 256, 2):
         pairs[i] = 0
 
     for p in channel_data:
-        if p % 2 == 0:
-            pairs[p] += 1
-        else:
-            pairs[p - 1] += 1
+        # Ensure pixel value is within the valid range before pairing
+        if p < 255:
+            if p % 2 == 0:
+                pairs[p] += 1
+            else:
+                pairs[p - 1] += 1
     
     observed_frequencies = np.array(list(pairs.values()))
     
-    # Remove pairs where both values are zero to avoid division by zero
+    # Remove pairs where the frequency is zero to avoid issues with the test
     observed_frequencies = observed_frequencies[observed_frequencies > 0]
     
     if len(observed_frequencies) < 2:
-        return 1.0 # Not enough data to analyze
+        return 1.0 # Not enough data for a meaningful test
 
-    # Calculate expected frequencies
-    total_pairs = np.sum(observed_frequencies)
-    expected_frequency_per_pair = total_pairs / len(observed_frequencies)
-    expected_frequencies = np.full_like(observed_frequencies, expected_frequency_per_pair)
+    # --- THIS IS THE FIX ---
+    # Instead of calculating the expected frequencies manually, which can introduce
+    # floating-point errors, we let the chisquare function do it internally.
+    # This is the correct statistical approach and avoids the precision error.
+    chi2, p_value = chisquare(f_obs=observed_frequencies)
     
-    # Perform the chi-square test
-    chi2, p_value = chisquare(f_obs=observed_frequencies, f_exp=expected_frequencies)
-    
+    # Handle the case where p_value might be NaN (Not a Number)
     return p_value if not np.isnan(p_value) else 1.0

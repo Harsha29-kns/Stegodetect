@@ -46,7 +46,9 @@ class AudioLSBSteganography(BaseSteganography):
         
         for byte in frames:
             binary_data += str(byte & 1)
-            if delimiter_binary in binary_data:
+
+            # OPTIMIZED: Check if the end of the string matches the delimiter
+            if binary_data.endswith(delimiter_binary):
                 payload_binary = binary_data.split(delimiter_binary)[0]
                 return self._binary_to_text(payload_binary)
         
