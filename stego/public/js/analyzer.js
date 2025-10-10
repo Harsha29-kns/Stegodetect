@@ -1,17 +1,14 @@
-// UPDATED FILE
-
 // UI Logic to toggle between manual and wordlist inputs
-document.querySelectorAll('input[name="decodeMethod"]').forEach(radio => {
+document.querySelectorAll('input[name="attackType"]').forEach(radio => {
     radio.addEventListener('change', function() {
         const isManual = this.value === 'manual';
         document.getElementById('manual-section').style.display = isManual ? 'block' : 'none';
         document.getElementById('wordlist-section').style.display = isManual ? 'none' : 'block';
-        // Clear inputs when switching
-        document.getElementById('password').value = '';
-        document.getElementById('wordlist').value = '';
+        if (!isManual) {
+             document.getElementById('password').value = ''; // Clear password field
+        }
     });
 });
-
 
 // Form submission logic
 document.getElementById('decode-form').addEventListener('submit', async function(event) {
@@ -24,8 +21,9 @@ document.getElementById('decode-form').addEventListener('submit', async function
     resultDiv.innerHTML = 'Analyzing... This may take a moment. ⏳';
     resultDiv.className = 'result-box'; // Reset styling
 
-    // We don't need to specify the fileType anymore for this example
-    const apiEndpoint = `/api/decode/image`;
+    // Determine the API endpoint based on the selected file type
+    const fileType = formData.get('fileType');
+    const apiEndpoint = `/api/decode/${fileType}`;
 
     try {
         const response = await fetch(apiEndpoint, {
@@ -36,8 +34,7 @@ document.getElementById('decode-form').addEventListener('submit', async function
         const result = await response.json();
 
         if (!response.ok) {
-            // Handle specific error from wordlist failure
-            throw result;
+            throw result; // Throw the JSON error response from the server
         }
         
         // --- Display Success and Report ---
@@ -52,10 +49,10 @@ document.getElementById('decode-form').addEventListener('submit', async function
         }
 
         let messageHtml = `<h3>✅ Extraction Successful!</h3>`;
-        if (result.password) {
+        if (result.password) { // This will be true if wordlist attack was successful
             messageHtml += `<p><strong>Password Found:</strong> ${result.password}</p>`;
         }
-        messageHtml += `<p><strong>Message:</strong> ${result.message}</p>`;
+        messageHtml += `<p><strong>Message:</strong></p><pre>${result.message}</pre>`;
 
         resultDiv.innerHTML = reportHtml + messageHtml;
         resultDiv.classList.add('success');

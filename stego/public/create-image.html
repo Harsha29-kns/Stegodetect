@@ -26,20 +26,19 @@
                 <label for="stegoAlgorithm">Steganography Algorithm:</label>
                 <select id="stegoAlgorithm" name="stegoAlgorithm">
                     <option value="lsb">LSB (Least Significant Bit)</option>
-                    <option value="pvd" >PVD (Pixel Value Differencing)</option>
-                    <option value="dct" >DCT (Discrete Cosine Transform)</option>
-                    <option value="dwt" >DWT (Discrete Wavelet Transform)</option>
-                    <option value="f5" >F5 Algorithm</option>
+                    <option value="pvd">PVD (Pixel Value Differencing)</option>
+                    <option value="dct">DCT (Discrete Cosine Transform)</option>
+                    <option value="dwt">DWT (Discrete Wavelet Transform)</option>
+                    <option value="f5">F5 Algorithm</option>
                 </select>
             </div>
              <div class="form-group">
                 <label for="encAlgorithm">Encryption Algorithm:</label>
                 <select id="encAlgorithm" name="encAlgorithm">
-                    <option value="aes256">AES-256</option>
-                    <option value="twofish" >Twofish</option>
-                    <option value="serpent"     >Serpent</option>
-                    <option value="blowfish" >Blowfish</option>
-                    <option value="3des" >Triple DES</option>
+                    <option value="aes-256-cbc">AES-256 (Recommended)</option>
+                    <option value="aes-128-cbc">AES-128</option>
+                    <option value="bf-cbc">Blowfish</option>
+                    <option value="des-ede3-cbc">Triple DES</option>
                 </select>
             </div>
             <button type="submit">Generate Stego-Image</button>

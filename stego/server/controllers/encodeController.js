@@ -1,10 +1,13 @@
 const imageLsb = require('../services/steganography/image/lsb');
+const imagePvd = require('../services/steganography/image/pvd');
+const imageDct = require('../services/steganography/image/dct');
+const imageDwt = require('../services/steganography/image/dwt');
+const imageF5 = require('../services/steganography/image/f5');
 const audioLsb = require('../services/steganography/audio/lsb');
 const audioEcho = require('../services/steganography/audio/echoHiding');
 const audioPhase = require('../services/steganography/audio/phaseCoding');
 const fs = require('fs');
 
-// UPDATED: This function is now corrected to handle algorithm selection
 exports.encodeImage = async (req, res) => {
     const { message, password, stegoAlgorithm, encAlgorithm } = req.body;
     const imagePath = req.file.path;
@@ -15,18 +18,27 @@ exports.encodeImage = async (req, res) => {
 
     try {
         let service;
-        // This switch statement correctly selects the service based on the form input
         switch (stegoAlgorithm) {
             case 'lsb':
                 service = imageLsb;
                 break;
+            case 'pvd':
+                service = imagePvd;
+                break;
+            case 'dct':
+                service = imageDct;
+                break;
+            case 'dwt':
+                service = imageDwt;
+                break;
+            case 'f5':
+                service = imageF5;
+                break;
             default:
-                // This is the error you were seeing.
                 throw new Error('Selected image algorithm not implemented.');
         }
 
         const outputPath = `uploads/stego_${req.file.originalname}`;
-        // The correct service is now used to embed the message
         await service.embedMessage(imagePath, message, password, outputPath, encAlgorithm);
         
         res.download(outputPath, () => {
@@ -39,7 +51,6 @@ exports.encodeImage = async (req, res) => {
     }
 };
 
-// The audio function is already correct
 exports.encodeAudio = async (req, res) => {
     const { message, password, stegoAlgorithm, encAlgorithm } = req.body;
     const audioPath = req.file.path;

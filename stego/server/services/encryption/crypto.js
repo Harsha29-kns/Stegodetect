@@ -5,9 +5,8 @@ const crypto = require('crypto');
 const ALGORITHMS = {
     'aes-256-cbc': { name: 'aes-256-cbc', keyLength: 32, ivLength: 16 },
     'aes-128-cbc': { name: 'aes-128-cbc', keyLength: 16, ivLength: 16 },
+    'bf-cbc': { name: 'bf-cbc', keyLength: 56, ivLength: 8 }, // Blowfish
     'des-ede3-cbc': { name: 'des-ede3-cbc', keyLength: 24, ivLength: 8 }, // Triple DES
-    // Blowfish can be added but requires a different key handling method
-    // 'bf-cbc': { name: 'bf-cbc', keyLength: 56, ivLength: 8 }, 
 };
 
 /**
