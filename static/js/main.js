@@ -70,6 +70,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // --- Form Submission Logic ---
     const encodeForm = document.getElementById('encode-form');
     const decodeForm = document.getElementById('decode-form');
+    const musicGenerateForm = document.getElementById('music-generate-form');
+    const musicEncodeForm = document.getElementById('music-encode-form');
     const resultsArea = document.getElementById('results-area');
     const resultsContent = document.getElementById('results-content');
     const loadingIndicator = document.getElementById('loading-indicator');
@@ -136,6 +138,68 @@ document.addEventListener('DOMContentLoaded', function () {
             completeProgress();
         }
     });
+
+    // --- Music: Generate WAV ---
+    if (musicGenerateForm) {
+        musicGenerateForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const duration = Number(document.getElementById('music-duration').value || 8);
+            const tempo = Number(document.getElementById('music-tempo').value || 100);
+            try {
+                const res = await fetch(`/generate_audio?duration=${encodeURIComponent(duration)}&tempo=${encodeURIComponent(tempo)}`);
+                if (!res.ok) throw new Error('Failed to generate audio');
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const name = `music_${Date.now()}.wav`;
+                document.getElementById('music-generate-result').innerHTML = `
+                    <audio controls src="${url}" class="w-100"></audio>
+                    <div class="mt-2"><a class="btn btn-sm btn-outline-primary" href="${url}" download="${name}">Download WAV</a></div>
+                `;
+            } catch (err) {
+                showToast(err.message || 'Audio generate failed', 'danger');
+            }
+        });
+    }
+
+    // --- Music: Encode (Audio Only) ---
+    if (musicEncodeForm) {
+        musicEncodeForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const formData = new FormData();
+            const fileInput = document.getElementById('music-file');
+            if (fileInput.files.length === 0) return showToast('Please select a music file', 'danger');
+            formData.append('files[]', fileInput.files[0]);
+            formData.append('algorithm', document.getElementById('music-algorithm').value);
+            formData.append('cipher', document.getElementById('music-cipher').value);
+            formData.append('password', document.getElementById('music-password').value);
+
+            // Tabs: prefer text if active else file
+            const active = document.querySelector('#music-encode-form .nav-link.active');
+            if (active && active.id === 'music-text-tab') {
+                formData.append('secret_text', document.getElementById('music-secret-text').value);
+            } else {
+                const secFile = document.getElementById('music-secret-file');
+                if (secFile.files.length) formData.append('secret_file', secFile.files[0]);
+            }
+
+            try {
+                const response = await fetch('/encode', { method: 'POST', body: formData });
+                if (!response.ok) {
+                    const res = await response.json().catch(()=>({error:'Request failed'}));
+                    throw new Error(res.error || 'Music encode failed');
+                }
+                const result = await response.json();
+                document.getElementById('music-encode-result').innerHTML = `
+                    <div class="alert alert-success">
+                        <h6>Music Encoding Successful</h6>
+                        <a href="${result.download_url}" class="btn btn-sm btn-primary" download>Download Stego Audio</a>
+                    </div>`;
+                showToast('Music encoded');
+            } catch (err) {
+                showToast(err.message || 'Music encode failed', 'danger');
+            }
+        });
+    }
     
     // --- Display & Progress Logic ---
     function startProgress(actionText = "Processing...") {
@@ -222,6 +286,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 `;
             }
             
+            // Add audio-specific analysis
+            let audioHtml = '';
+            if (fileReport.spectrogram) {
+                audioHtml = `
+                    <div class="mt-3">
+                        <h6>Audio Spectrogram</h6>
+                        <img src="data:image/png;base64,${fileReport.spectrogram}" class="img-fluid" alt="Audio Spectrogram">
+                    </div>
+                `;
+            }
+            
             let dataHtml = '';
             if (findings.status === 'Success') {
                 if (findings.meta.type === 'text') {
@@ -267,6 +342,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 ${steganalysisHtml}
                                 <hr>
                                 ${aiHtml}
+                                ${audioHtml}
                                 <div class="mt-3">
                                     <button class="btn btn-outline-secondary btn-sm" onclick='downloadReport(${JSON.stringify(filename)}, ${JSON.stringify(fileReport)})'>Download Report</button>
                                 </div>

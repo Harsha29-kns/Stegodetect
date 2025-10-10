@@ -6,20 +6,29 @@ import base64
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 from datetime import datetime
+import io
+import numpy as np
 
 # Import custom modules
 from security.ciphers import encrypt_message, decrypt_message, SUPPORTED_CIPHERS
 from steganography.lsb import LSBSteganography
 from steganography.audio_lsb import AudioLSBSteganography
 from steganography.pvd import PVDSteganography
+from steganography.audio_steganography import (
+    AudioLSBSteganography as NewAudioLSB,
+    PhaseCodingSteganography,
+    EchoHidingSteganography,
+    SpreadSpectrumSteganography
+)
 from analysis.chi_square import chi_square_attack
 from analysis.ai_steganalysis import extract_image_features, ai_suspicion_score
+from analysis.audio_steganalysis import detect_audio_steganography
 
 # --- Configuration ---
 UPLOAD_FOLDER = 'uploads'
 RESULTS_FOLDER = 'results'
 WORDLIST_FILE = 'wordlist.txt'
-ALLOWED_EXTENSIONS = {'png', 'bmp', 'wav'}
+ALLOWED_EXTENSIONS = {'png', 'bmp', 'wav', 'mp3', 'flac'}
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
@@ -43,16 +52,52 @@ def get_passwords():
 # --- Steganography Algorithm Mapping ---
 SUPPORTED_ALGORITHMS = {
     'LSB (Image)': LSBSteganography(),
-    'LSB (WAV Audio)': AudioLSBSteganography(),
+    'LSB (Audio)': NewAudioLSB(),
+    'Phase Coding (Audio)': PhaseCodingSteganography(),
+    'Echo Hiding (Audio)': EchoHidingSteganography(),
+    'Spread Spectrum (Audio)': SpreadSpectrumSteganography(),
     'PVD (Image)': PVDSteganography()
 }
 
 # --- Main Routes ---
 @app.route('/')
 def index():
+    audio_algorithms = [name for name in SUPPORTED_ALGORITHMS.keys() if 'Audio' in name]
     return render_template('index.html',
                            ciphers=SUPPORTED_CIPHERS,
-                           algorithms=list(SUPPORTED_ALGORITHMS.keys()))
+                           algorithms=list(SUPPORTED_ALGORITHMS.keys()),
+                           audio_algorithms=audio_algorithms)
+
+@app.route('/generate_audio')
+def generate_audio():
+    try:
+        # Simple procedural audio generator (sine melody with noise)
+        import soundfile as sf
+        duration = float(request.args.get('duration', 8))
+        tempo = float(request.args.get('tempo', 100))
+        sr = 44100
+        t = np.linspace(0, duration, int(sr * duration), endpoint=False)
+        # Build a simple chord progression influenced by tempo
+        base_freq = 220 + (tempo - 100) * 1.5  # shift with tempo
+        tones = [base_freq, base_freq * 5/4, base_freq * 3/2]
+        audio = sum(0.3 * np.sin(2 * np.pi * f * t) for f in tones)
+        # Add gentle amplitude envelope
+        env = np.linspace(0.05, 1.0, len(t)) * np.linspace(1.0, 0.1, len(t))
+        audio = audio * env
+        # Add light noise
+        audio += 0.02 * np.random.randn(len(audio))
+        # Normalize
+        maxv = np.max(np.abs(audio)) or 1.0
+        audio = (audio / maxv * 0.9).astype(np.float32)
+
+        buf = io.BytesIO()
+        sf.write(buf, audio, sr, format='WAV', subtype='PCM_16')
+        buf.seek(0)
+        resp = app.response_class(buf.read(), mimetype='audio/wav')
+        resp.headers['Content-Disposition'] = 'attachment; filename="generated.wav"'
+        return resp
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/encode', methods=['POST'])
 def encode():
@@ -101,7 +146,12 @@ def encode():
 
             try:
                 base_filename, _ = os.path.splitext(filename)
-                file_ext = 'wav' if 'WAV' in algorithm_name else 'png'
+                # Determine output file extension based on algorithm
+                if 'Audio' in algorithm_name:
+                    file_ext = 'wav'  # Always output as WAV for audio algorithms
+                else:
+                    file_ext = 'png'  # Images
+                
                 out_filename = f"stego_{base_filename}.{file_ext}"
                 out_path = os.path.join(app.config['RESULTS_FOLDER'], out_filename)
                 stego_algo.hide(in_path, encrypted_payload, out_path)
@@ -176,8 +226,19 @@ def decode():
             except Exception as e:
                 file_report['steganalysis']['chi_square'] = {'error': str(e)}
                 file_report['ai'] = {'error': str(e)}
+        elif filename.lower().endswith(('.wav', '.mp3', '.flac')):
+            try:
+                # Audio steganalysis
+                audio_analysis = detect_audio_steganography(filepath)
+                file_report['steganalysis']['chi_square'] = audio_analysis['chi_square']
+                file_report['ai'] = audio_analysis['suspicion']
+                file_report['audio_features'] = audio_analysis['features']
+                file_report['spectrogram'] = audio_analysis['spectrogram']
+            except Exception as e:
+                file_report['steganalysis']['chi_square'] = {'error': str(e)}
+                file_report['ai'] = {'error': str(e)}
         else:
-            file_report['steganalysis']['chi_square'] = {'p_value': 'N/A', 'suspicion': 'N/A', 'details': 'Chi-Square test is only applicable to images.'}
+            file_report['steganalysis']['chi_square'] = {'p_value': 'N/A', 'suspicion': 'N/A', 'details': 'Analysis not supported for this file type.'}
             file_report['ai'] = {'level': 'N/A'}
 
         # Attempt to find hidden data
@@ -259,6 +320,7 @@ def _render_report_html(filename: str, file_report: dict) -> str:
     findings = file_report.get('findings', {})
     chi = file_report.get('steganalysis', {}).get('chi_square', {})
     ai = file_report.get('ai', {})
+    spectrogram = file_report.get('spectrogram', '')
 
     def esc(x):
         import html
@@ -315,6 +377,13 @@ def _render_report_html(filename: str, file_report: dict) -> str:
     else:
         findings_section = f"<div class='alert alert-info'>{esc(findings.get('message','No hidden data found.'))}</div>"
 
+    spectrogram_section = ''
+    if spectrogram:
+        spectrogram_section = f"""
+        <h3>Audio Spectrogram</h3>
+        <img src="data:image/png;base64,{spectrogram}" class="img-fluid" alt="Audio Spectrogram">
+        """
+
     html = f"""
 <!DOCTYPE html>
 <html lang='en'>
@@ -334,6 +403,8 @@ def _render_report_html(filename: str, file_report: dict) -> str:
   {ai_section}
   <hr/>
   {findings_section}
+  <hr/>
+  {spectrogram_section}
 </body>
 </html>
 """

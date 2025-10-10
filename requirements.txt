@@ -3,5 +3,8 @@ Pillow
 pycryptodomex
 numpy
 scipy
-zlib
 reportlab
+librosa
+soundfile
+pydub
+matplotlib
