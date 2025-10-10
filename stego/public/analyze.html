@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Analyze File</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-link">&larr; Back to Home</a>
+        <h1>Decode & Analyze File</h1>
+        <form id="decode-form">
+            <div class="form-group">
+                <label>1. Select File Type:</label>
+                <div class="radio-group">
+                    <input type="radio" id="typeImage" name="fileType" value="image" checked>
+                    <label for="typeImage">Image</label>
+                    <input type="radio" id="typeAudio" name="fileType" value="audio">
+                    <label for="typeAudio">Audio</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="stegoFile">2. Upload File (PNG or WAV):</label>
+                <input type="file" id="stegoFile" name="stegoFile" accept="image/png,.wav" required>
+            </div>
+
+            <div class="form-group">
+                <label>3. Choose Extraction Method:</label>
+                <div class="radio-group">
+                    <input type="radio" id="methodManual" name="attackType" value="manual" checked>
+                    <label for="methodManual">Manual Password</label>
+                    <input type="radio" id="methodWordlist" name="attackType" value="wordlist">
+                    <label for="methodWordlist">Wordlist Attack</label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="encAlgorithm">4. Select Encryption Algorithm:</label>
+                <select id="encAlgorithm" name="encAlgorithm">
+                    <option value="aes-256-cbc">AES-256 (Default)</option>
+                    <option value="aes-128-cbc">AES-128</option>
+                    <option value="des-ede3-cbc">Triple DES</option>
+                </select>
+            </div>
+            <div id="manual-section" class="form-group">
+                <label for="password">Enter Password:</label>
+                <input type="password" id="password" name="password">
+            </div>
+
+            <div id="wordlist-section" style="display: none;">
+                <p>The server will use its built-in dictionary to find the password.</p>
+            </div>
+
+            <button type="submit">Extract Message</button>
+        </form>
+        <div id="result" class="result-box"></div>
+    </div>
+    <script src="/js/analyzer.js"></script>
+</body>
+</html>
