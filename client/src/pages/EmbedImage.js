@@ -1,0 +1,499 @@
+import React, { useState } from 'react';
+import styled from 'styled-components';
+import { useDropzone } from 'react-dropzone';
+import { 
+  Upload, 
+  Image, 
+  Lock, 
+  Settings, 
+  Eye, 
+  Download,
+  AlertCircle,
+  CheckCircle,
+  Info
+} from 'lucide-react';
+import { toast } from 'react-toastify';
+
+const PageContainer = styled.div`
+  max-width: 1200px;
+  margin: 0 auto;
+`;
+
+const Header = styled.div`
+  margin-bottom: ${props => props.theme.spacing.xxl};
+`;
+
+const Title = styled.h1`
+  font-size: 2rem;
+  font-weight: 700;
+  color: ${props => props.theme.colors.text};
+  margin-bottom: ${props => props.theme.spacing.md};
+`;
+
+const Subtitle = styled.p`
+  font-size: 1.125rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
+const ContentGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: ${props => props.theme.spacing.xxl};
+  
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
+const Section = styled.div`
+  background-color: ${props => props.theme.colors.surface};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.lg};
+  padding: ${props => props.theme.spacing.xl};
+  box-shadow: ${props => props.theme.shadows.sm};
+`;
+
+const SectionTitle = styled.h2`
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: ${props => props.theme.colors.text};
+  margin-bottom: ${props => props.theme.spacing.lg};
+  display: flex;
+  align-items: center;
+  gap: ${props => props.theme.spacing.sm};
+`;
+
+const Dropzone = styled.div`
+  border: 2px dashed ${props => props.$isDragActive ? props.theme.colors.primary : props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.lg};
+  padding: ${props => props.theme.spacing.xxl};
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background-color: ${props => props.$isDragActive ? props.theme.colors.primary + '10' : props.theme.colors.background};
+  
+  &:hover {
+    border-color: ${props => props.theme.colors.primary};
+    background-color: ${props => props.theme.colors.primary + '05'};
+  }
+`;
+
+const DropzoneContent = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: ${props => props.theme.spacing.md};
+`;
+
+const DropzoneIcon = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  background-color: ${props => props.theme.colors.primary}20;
+  border-radius: ${props => props.theme.borderRadius.lg};
+`;
+
+const DropzoneText = styled.div`
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: ${props => props.theme.colors.text};
+  margin-bottom: ${props => props.theme.spacing.sm};
+`;
+
+const DropzoneSubtext = styled.div`
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
+const FormGroup = styled.div`
+  margin-bottom: ${props => props.theme.spacing.lg};
+`;
+
+const Label = styled.label`
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: ${props => props.theme.colors.text};
+  margin-bottom: ${props => props.theme.spacing.sm};
+`;
+
+const Input = styled.input`
+  width: 100%;
+  padding: ${props => props.theme.spacing.md};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.text};
+  background-color: ${props => props.theme.colors.surface};
+  transition: border-color 0.2s ease;
+  
+  &:focus {
+    outline: none;
+    border-color: ${props => props.theme.colors.primary};
+  }
+`;
+
+const TextArea = styled.textarea`
+  width: 100%;
+  padding: ${props => props.theme.spacing.md};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.text};
+  background-color: ${props => props.theme.colors.surface};
+  resize: vertical;
+  min-height: 100px;
+  transition: border-color 0.2s ease;
+  
+  &:focus {
+    outline: none;
+    border-color: ${props => props.theme.colors.primary};
+  }
+`;
+
+const Select = styled.select`
+  width: 100%;
+  padding: ${props => props.theme.spacing.md};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.text};
+  background-color: ${props => props.theme.colors.surface};
+  transition: border-color 0.2s ease;
+  
+  &:focus {
+    outline: none;
+    border-color: ${props => props.theme.colors.primary};
+  }
+`;
+
+const Button = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: ${props => props.theme.spacing.sm};
+  padding: ${props => props.theme.spacing.md} ${props => props.theme.spacing.lg};
+  background-color: ${props => props.$variant === 'primary' ? props.theme.colors.primary : props.theme.colors.surface};
+  color: ${props => props.$variant === 'primary' ? '#ffffff' : props.theme.colors.text};
+  border: 1px solid ${props => props.$variant === 'primary' ? props.theme.colors.primary : props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  
+  &:hover {
+    background-color: ${props => props.$variant === 'primary' ? props.theme.colors.primary + '90' : props.theme.colors.background};
+  }
+  
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+`;
+
+const PreviewContainer = styled.div`
+  margin-top: ${props => props.theme.spacing.lg};
+`;
+
+const PreviewImage = styled.img`
+  width: 100%;
+  max-width: 400px;
+  border-radius: ${props => props.theme.borderRadius.md};
+  border: 1px solid ${props => props.theme.colors.border};
+`;
+
+const InfoBox = styled.div`
+  display: flex;
+  align-items: flex-start;
+  gap: ${props => props.theme.spacing.sm};
+  padding: ${props => props.theme.spacing.md};
+  background-color: ${props => props.type === 'warning' ? props.theme.colors.warning + '10' : props.theme.colors.primary + '10'};
+  border: 1px solid ${props => props.type === 'warning' ? props.theme.colors.warning + '30' : props.theme.colors.primary + '30'};
+  border-radius: ${props => props.theme.borderRadius.md};
+  margin-bottom: ${props => props.theme.spacing.lg};
+`;
+
+const InfoText = styled.div`
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.text};
+  line-height: 1.5;
+`;
+
+const ResultContainer = styled.div`
+  margin-top: ${props => props.theme.spacing.lg};
+  padding: ${props => props.theme.spacing.lg};
+  background-color: ${props => props.$success ? props.theme.colors.success + '10' : props.theme.colors.error + '10'};
+  border: 1px solid ${props => props.$success ? props.theme.colors.success + '30' : props.theme.colors.error + '30'};
+  border-radius: ${props => props.theme.borderRadius.md};
+`;
+
+const ResultHeader = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${props => props.theme.spacing.sm};
+  margin-bottom: ${props => props.theme.spacing.md};
+`;
+
+const ResultTitle = styled.h3`
+  font-size: 1rem;
+  font-weight: 600;
+  color: ${props => props.$success ? props.theme.colors.success : props.theme.colors.error};
+`;
+
+const ResultContent = styled.div`
+  font-size: 0.875rem;
+  color: ${props => props.theme.colors.text};
+  line-height: 1.5;
+`;
+
+function EmbedImage() {
+  const [image, setImage] = useState(null);
+  const [message, setMessage] = useState('');
+  const [password, setPassword] = useState('');
+  const [algorithm, setAlgorithm] = useState('lsb');
+  const [encryption, setEncryption] = useState('aes-256-gcm');
+  const [parameters, setParameters] = useState({});
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const algorithms = [
+    { value: 'lsb', label: 'LSB (Least Significant Bit)' },
+    { value: 'lsb-matching', label: 'LSB Matching' },
+    { value: 'dct', label: 'DCT (Discrete Cosine Transform)' },
+    { value: 'dwt', label: 'DWT (Discrete Wavelet Transform)' },
+    { value: 'f5', label: 'F5 Algorithm' },
+    { value: 'outguess', label: 'OutGuess' },
+    { value: 'pvd', label: 'Pixel Value Differencing' },
+    { value: 'adaptive-lsb', label: 'Adaptive LSB' }
+  ];
+
+  const encryptionTypes = [
+    { value: 'none', label: 'No Encryption' },
+    { value: 'aes-256-gcm', label: 'AES-256-GCM' },
+    { value: 'chacha20-poly1305', label: 'ChaCha20-Poly1305' },
+    { value: 'aes-ctr-hmac', label: 'AES-CTR + HMAC' },
+    { value: 'rsa-oaep', label: 'RSA-OAEP' },
+    { value: 'hybrid', label: 'Hybrid (RSA + AES)' }
+  ];
+
+  const onDrop = (acceptedFiles) => {
+    const file = acceptedFiles[0];
+    if (file) {
+      setImage(file);
+      toast.success('Image uploaded successfully');
+    }
+  };
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      'image/*': ['.png', '.jpg', '.jpeg', '.bmp', '.tiff']
+    },
+    multiple: false
+  });
+
+  const handleEmbed = async () => {
+    if (!image || !message) {
+      toast.error('Please upload an image and enter a message');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', image);
+      formData.append('message', message);
+      formData.append('password', password);
+      formData.append('algorithm', algorithm);
+      formData.append('encryptionType', encryption);
+      formData.append('parameters', JSON.stringify(parameters));
+
+      const response = await fetch('/api/embed/image', {
+        method: 'POST',
+        body: formData
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setResult(data);
+        toast.success('Message embedded successfully');
+      } else {
+        toast.error(data.error || 'Embedding failed');
+      }
+    } catch (error) {
+      toast.error('An error occurred while embedding the message');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownload = async (filePath) => {
+    try {
+      const response = await fetch(`/api/download/${encodeURIComponent(filePath)}`);
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `stego-image-${Date.now()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        toast.success('File downloaded successfully');
+      } else {
+        toast.error('Download failed');
+      }
+    } catch (error) {
+      toast.error('An error occurred while downloading the file');
+    }
+  };
+
+  return (
+    <PageContainer>
+      <Header>
+        <Title>Embed Message in Image</Title>
+        <Subtitle>
+          Hide secret messages in images using various steganography algorithms
+        </Subtitle>
+      </Header>
+
+      <ContentGrid>
+        <Section>
+          <SectionTitle>
+            <Image size={20} />
+            Source Image
+          </SectionTitle>
+          
+          <Dropzone {...getRootProps()} $isDragActive={isDragActive}>
+            <input {...getInputProps()} />
+            <DropzoneContent>
+              <DropzoneIcon>
+                <Upload size={32} />
+              </DropzoneIcon>
+              <DropzoneText>
+                {isDragActive ? 'Drop the image here' : 'Drag & drop an image here'}
+              </DropzoneText>
+              <DropzoneSubtext>
+                PNG, JPG, JPEG, BMP, TIFF supported
+              </DropzoneSubtext>
+            </DropzoneContent>
+          </Dropzone>
+
+          {image && (
+            <PreviewContainer>
+              <PreviewImage src={URL.createObjectURL(image)} alt="Preview" />
+            </PreviewContainer>
+          )}
+        </Section>
+
+        <Section>
+          <SectionTitle>
+            <Settings size={20} />
+            Configuration
+          </SectionTitle>
+
+          <FormGroup>
+            <Label>Secret Message</Label>
+            <TextArea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Enter your secret message here..."
+            />
+          </FormGroup>
+
+          <FormGroup>
+            <Label>Password (Optional)</Label>
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password for encryption"
+            />
+          </FormGroup>
+
+          <FormGroup>
+            <Label>Steganography Algorithm</Label>
+            <Select
+              value={algorithm}
+              onChange={(e) => setAlgorithm(e.target.value)}
+            >
+              {algorithms.map((alg) => (
+                <option key={alg.value} value={alg.value}>
+                  {alg.label}
+                </option>
+              ))}
+            </Select>
+          </FormGroup>
+
+          <FormGroup>
+            <Label>Encryption Type</Label>
+            <Select
+              value={encryption}
+              onChange={(e) => setEncryption(e.target.value)}
+            >
+              {encryptionTypes.map((enc) => (
+                <option key={enc.value} value={enc.value}>
+                  {enc.label}
+                </option>
+              ))}
+            </Select>
+          </FormGroup>
+
+          <Button
+            $variant="primary"
+            onClick={handleEmbed}
+            disabled={loading || !image || !message}
+          >
+            {loading ? 'Embedding...' : 'Embed Message'}
+          </Button>
+        </Section>
+      </ContentGrid>
+
+      {result && (
+        <Section>
+          <SectionTitle>
+            <CheckCircle size={20} />
+            Embedding Result
+          </SectionTitle>
+          
+          <ResultContainer $success>
+            <ResultHeader>
+              <CheckCircle size={20} color="#10b981" />
+              <ResultTitle>Message Embedded Successfully</ResultTitle>
+            </ResultHeader>
+            <ResultContent>
+              <p><strong>Algorithm:</strong> {result.metadata.algorithm}</p>
+              <p><strong>Encryption:</strong> {result.metadata.encryptionType}</p>
+              <p><strong>Message Length:</strong> {result.metadata.messageLength} bytes</p>
+              <p><strong>Embedding Rate:</strong> {result.metadata.embeddingRate.toFixed(2)}%</p>
+              <p><strong>Capacity:</strong> {result.metadata.capacity} bytes</p>
+            </ResultContent>
+            
+            <div style={{ marginTop: '1rem' }}>
+              <Button $variant="primary" onClick={() => handleDownload(result.stegoImage)}>
+                <Download size={16} />
+                Download Stego Image
+              </Button>
+            </div>
+          </ResultContainer>
+        </Section>
+      )}
+
+      <InfoBox type="warning">
+        <AlertCircle size={20} color="#f59e0b" />
+        <InfoText>
+          <strong>Security Notice:</strong> This tool is for educational and authorized use only. 
+          All activities are logged and monitored. Ensure you have proper authorization before 
+          using steganography techniques.
+        </InfoText>
+      </InfoBox>
+    </PageContainer>
+  );
+}
+
+export default EmbedImage;

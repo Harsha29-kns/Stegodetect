@@ -1,8 +1,0 @@
-Flask
-Pillow
-pycryptodomex
-numpy
-scipy
-zlib
-reportlab
-PyWavelets

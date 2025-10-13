@@ -1,0 +1,49 @@
+{
+  "name": "steganography-toolkit",
+  "version": "1.0.0",
+  "description": "A comprehensive web application for creating, decoding and analyzing steganographic content",
+  "main": "server/index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "nodemon server/index.js",
+    "client": "cd client && npm start",
+    "build": "cd client && npm run build",
+    "start": "node server/index.js",
+    "install-all": "node install.js",
+    "setup": "node install.js",
+    "start-dev": "node start.js"
+  },
+  "dependencies": {
+    "archiver": "^6.0.1",
+    "axios": "^1.12.2",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.1.5",
+    "express-validator": "^7.0.1",
+    "form-data": "^4.0.4",
+    "fs-extra": "^11.1.1",
+    "helmet": "^7.1.0",
+    "jimp": "^0.22.10",
+    "ml-matrix": "^6.10.4",
+    "ml-stat": "^1.0.0",
+    "multer": "^1.4.5-lts.1",
+    "node-forge": "^1.3.1",
+    "node-wav": "^0.0.2",
+    "pdfkit": "^0.13.0",
+    "sharp": "^0.32.6",
+    "uuid": "^9.0.1",
+    "wav": "^1.0.2"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "nodemon": "^3.0.2"
+  },
+  "keywords": [
+    "steganography",
+    "cryptography",
+    "forensics",
+    "security"
+  ],
+  "author": "Steganography Toolkit",
+  "license": "MIT"
+}
