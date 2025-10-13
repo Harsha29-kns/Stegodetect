@@ -161,7 +161,7 @@ npm run test:coverage
 ## Developers & Credits 👥
 
 - [Ch K. N. Sri Harsha](https://github.com/Harsha29-kns/)  
-- [M J Bhuvan](gitlink)  
+- [M J Bhuvaneshwar Naidu](gitlink)  
 - [M Meghana](gitlink)  
 - [P Padmaja](gitlink)  
 
