@@ -163,7 +163,7 @@ npm run test:coverage
 - [Ch K. N. Sri Harsha](https://github.com/Harsha29-kns/)  
 - [M J Bhuvan](gitlink)  
 - [M Meghana](gitlink)  
-- [P Padma](gitlink)  
+- [P Padmaja](gitlink)  
 
 Guided by: Dr. K. Venkatesh
 

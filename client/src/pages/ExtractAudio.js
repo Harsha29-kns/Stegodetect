@@ -641,9 +641,7 @@ function ExtractAudio() {
       <InfoBox type="warning">
         <AlertCircle size={20} color="#f59e0b" />
         <InfoText>
-          <strong>Security Notice:</strong> This tool is for educational and authorized use only. 
-          All activities are logged and monitored. Ensure you have proper authorization before 
-          using steganography techniques.
+          <strong>Security Notice:</strong> Don't use this tool for illegal activities.
         </InfoText>
       </InfoBox>
     </PageContainer>

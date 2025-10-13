@@ -603,7 +603,7 @@ function Analyze() {
       <InfoBox type="warning">
         <AlertCircle size={20} color="#f59e0b" />
         <InfoText>
-          <strong>Security Notice:</strong>  Dont use this tool for malicious purposes.
+          <strong>Security Notice:</strong>  Dont use this tool for illegal activities.
         </InfoText>
       </InfoBox>
     </PageContainer>

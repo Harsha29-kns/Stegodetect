@@ -435,20 +435,20 @@ function Dashboard() {
      <SecurityNotice>
         <NoticeHeader>
           <AlertTriangle size={24} color="#f59e0b" />
-          <NoticeTitle>Security Notice</NoticeTitle>
+          <NoticeTitle>Small Notice</NoticeTitle>
         </NoticeHeader>
         <NoticeContent>
-          
+          Audio Analysis is not working properly. it will be fixed in the next update. all another functionalities are working fine.
         </NoticeContent>
       </SecurityNotice>
 
       <Credits>
-        <CreditsTitle>Developers / Authors</CreditsTitle>
+        <CreditsTitle>Developers</CreditsTitle>
         <CreditsGrid>
           <CreditCard>1. Ch Kumara Naga Sri Harsha</CreditCard>
           <CreditCard>2. M J Bhuvan</CreditCard>
           <CreditCard>3. M Meghana</CreditCard>
-          <CreditCard>4. P .Padma</CreditCard>
+          <CreditCard>4. P Padmaja</CreditCard>
         </CreditsGrid>
         <CreditsTitle style={{ marginTop: '1rem' }}>Guidance</CreditsTitle>
         <CreditCard>Dr. K. Venkatesh</CreditCard>

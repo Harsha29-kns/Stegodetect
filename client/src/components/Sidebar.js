@@ -229,8 +229,7 @@ function Sidebar({ isOpen, onClose }) {
           <SecurityNotice>
             <Lock size={16} />
             <div>
-              <strong>Security Notice:</strong> This tool is for educational and authorized forensic use only. 
-              All activities are logged and monitored.
+              <strong>Security Notice:</strong> Don't use this tool for illegal activities.
             </div>
           </SecurityNotice>
         </Footer>
