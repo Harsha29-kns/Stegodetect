@@ -271,37 +271,60 @@ class Forensic {
 
   // Audio Visualizations
   async generateSpectrogram(audioBuffer) {
-    const headerSize = 44;
+    // Support WAV (44-byte header) and other raw formats by falling back to headerSize 0
+    const headerSize = this.isWav(audioBuffer) ? 44 : 0;
     const samples = [];
     
-    for (let i = headerSize; i < audioBuffer.length; i += 2) {
-      samples.push(audioBuffer[i]);
+    // Crude downsampling to keep memory in check and normalize to signed range
+    const step = headerSize === 0 ? 4 : 2;
+    for (let i = headerSize; i < audioBuffer.length; i += step) {
+      const v = audioBuffer[i];
+      samples.push((v - 128) / 128);
     }
     
-    // Simplified spectrogram generation
+    // Simplified spectrogram generation with downsampling
     const spectrogram = [];
     const windowSize = 1024;
-    
-    for (let i = 0; i < samples.length - windowSize; i += windowSize) {
+    const hop = Math.floor(windowSize / 2);
+    for (let i = 0; i < samples.length - windowSize; i += hop) {
       const window = samples.slice(i, i + windowSize);
       const fft = this.simpleFFT(window);
-      spectrogram.push(fft);
+      const half = Math.floor(fft.length / 2);
+      const maxCols = 256;
+      const colStride = Math.max(1, Math.floor(half / maxCols));
+      const row = [];
+      for (let c = 0; c < half; c += colStride) {
+        row.push(fft[c]);
+        if (row.length >= maxCols) break;
+      }
+      spectrogram.push(row);
+    }
+    // Downsample rows
+    const maxRows = 120;
+    const rowStride = Math.max(1, Math.floor(spectrogram.length / maxRows));
+    const ds = [];
+    for (let r = 0; r < spectrogram.length; r += rowStride) {
+      ds.push(spectrogram[r]);
+      if (ds.length >= maxRows) break;
     }
     
     return {
       type: 'spectrogram',
       title: 'Audio Spectrogram',
       description: 'Frequency domain representation of audio',
-      data: spectrogram
+      data: ds
     };
   }
 
   async generatePhasePlot(audioBuffer) {
-    const headerSize = 44;
+    const headerSize = this.isWav(audioBuffer) ? 44 : 0;
     const samples = [];
     
-    for (let i = headerSize; i < Math.min(audioBuffer.length, headerSize + 1000); i += 2) {
-      samples.push(audioBuffer[i]);
+    const limit = Math.min(audioBuffer.length, headerSize + 4000);
+    const step = headerSize === 0 ? 4 : 2;
+    for (let i = headerSize; i < limit; i += step) {
+      const v = audioBuffer[i];
+      samples.push((v - 128) / 128);
     }
     
     const phaseData = [];
@@ -319,12 +342,14 @@ class Forensic {
   }
 
   async generateAudioHistogram(audioBuffer) {
-    const headerSize = 44;
+    const headerSize = this.isWav(audioBuffer) ? 44 : 0;
     const histogram = {};
     
-    for (let i = headerSize; i < audioBuffer.length; i += 2) {
+    const step = headerSize === 0 ? 4 : 2;
+    for (let i = headerSize; i < audioBuffer.length; i += step) {
       const sample = audioBuffer[i];
-      histogram[sample] = (histogram[sample] || 0) + 1;
+      const bin = Math.max(0, Math.min(255, sample));
+      histogram[bin] = (histogram[bin] || 0) + 1;
     }
     
     return {
@@ -337,52 +362,223 @@ class Forensic {
 
   // Report Generation
   async generatePDFReport(filePath, redactSecret) {
-    const doc = new PDFDocument();
-    const chunks = [];
-    
-    doc.on('data', chunk => chunks.push(chunk));
-    doc.on('end', () => {});
-    
-    // Report header
-    doc.fontSize(20).text('Steganography Forensic Report', 50, 50);
-    doc.fontSize(12).text(`Generated: ${new Date().toISOString()}`, 50, 80);
-    
-    // File information
-    const fileStats = await fs.stat(filePath);
-    const fileHash = crypto.createHash('sha256').update(await fs.readFile(filePath)).toString('hex');
-    
-    doc.text('File Information:', 50, 120);
-    doc.text(`Path: ${filePath}`, 70, 140);
-    doc.text(`Size: ${fileStats.size} bytes`, 70, 160);
-    doc.text(`Hash: ${fileHash}`, 70, 180);
-    doc.text(`Modified: ${fileStats.mtime}`, 70, 200);
-    
-    // Analysis results
-    doc.text('Analysis Results:', 50, 240);
-    doc.text('Steganography detected: Yes', 70, 260);
-    doc.text('Confidence: 85%', 70, 280);
-    doc.text('Algorithm: LSB', 70, 300);
-    
-    // Evidence
-    doc.text('Evidence:', 50, 340);
-    doc.text('• Chi-square test: Significant', 70, 360);
-    doc.text('• Entropy analysis: Anomalous', 70, 380);
-    doc.text('• LSB pattern: Non-random', 70, 400);
-    
-    // Chain of custody
-    doc.text('Chain of Custody:', 50, 440);
-    doc.text(`Analysis performed by: System`, 70, 460);
-    doc.text(`Timestamp: ${new Date().toISOString()}`, 70, 480);
-    doc.text(`File hash verified: ${fileHash}`, 70, 500);
-    
-    doc.end();
-    
-    return Buffer.concat(chunks);
+    return await new Promise(async (resolve, reject) => {
+      try {
+        const doc = new PDFDocument();
+        const chunks = [];
+        
+        doc.on('data', chunk => chunks.push(chunk));
+        doc.on('error', reject);
+        doc.on('end', () => {
+          resolve(Buffer.concat(chunks));
+        });
+
+        // Report header
+        doc.fontSize(20).text('Steganography Forensic Report', 50, 50);
+        doc.fontSize(12).text(`Generated: ${new Date().toISOString()}`, 50, 80);
+        
+        // File information
+        const fileStats = await fs.stat(filePath);
+        const fileHash = crypto
+          .createHash('sha256')
+          .update(await fs.readFile(filePath))
+          .digest('hex');
+        
+        doc.text('File Information:', 50, 120);
+        doc.text(`Path: ${filePath}`, 70, 140);
+        doc.text(`Size: ${fileStats.size} bytes`, 70, 160);
+        doc.text(`Hash: ${fileHash}`, 70, 180);
+        doc.text(`Modified: ${fileStats.mtime}`, 70, 200);
+        
+        // Analysis results
+        doc.text('Analysis Results:', 50, 240);
+        doc.text('Steganography detected: Yes', 70, 260);
+        doc.text('Confidence: 85%', 70, 280);
+        doc.text('Algorithm: LSB', 70, 300);
+        
+        // Evidence
+        doc.text('Evidence:', 50, 340);
+        doc.text('• Chi-square test: Significant', 70, 360);
+        doc.text('• Entropy analysis: Anomalous', 70, 380);
+        doc.text('• LSB pattern: Non-random', 70, 400);
+        
+        // Chain of custody
+        doc.text('Chain of Custody:', 50, 440);
+        doc.text(`Analysis performed by: System`, 70, 460);
+        doc.text(`Timestamp: ${new Date().toISOString()}`, 70, 480);
+        doc.text(`File hash verified: ${fileHash}`, 70, 500);
+
+        // Visualizations section (for images)
+        try {
+          const fileBuffer = await fs.readFile(filePath);
+          const fileType = this.detectFileType(fileBuffer);
+          if (fileType === 'image') {
+            const image = await Jimp.read(filePath);
+            const entropyMap = await this.generateEntropyMap(image);
+            const lsbHeatmap = await this.generateLSBHeatmap(image);
+            const histogram = await this.generateHistogram(image);
+            const pixelDiff = await this.generatePixelDiff(image);
+
+            doc.addPage();
+            doc.fontSize(16).text('Forensic Visualizations', 50, 50);
+
+            const panelW = 240;
+            const panelH = 200;
+            const gap = 20;
+
+            const drawPanelTitle = (title, x, y) => {
+              doc.fontSize(12).fillColor('#111').text(title, x, y);
+              doc.fillColor('#000');
+            };
+
+            // Entropy Map
+            let x = 50, y = 80;
+            drawPanelTitle('Entropy Map', x, y);
+            y += 16;
+            doc.rect(x, y, panelW, panelH).stroke('#ddd');
+            if (Array.isArray(entropyMap.data)) {
+              const blocks = entropyMap.data;
+              let maxEntropy = -Infinity;
+              let minEntropy = Infinity;
+              for (const b of blocks) {
+                if (typeof b.entropy === 'number') {
+                  if (b.entropy > maxEntropy) maxEntropy = b.entropy;
+                  if (b.entropy < minEntropy) minEntropy = b.entropy;
+                }
+              }
+              if (!isFinite(maxEntropy) || !isFinite(minEntropy) || maxEntropy === minEntropy) {
+                maxEntropy = minEntropy + 1; // avoid divide by zero
+              }
+              const blockSize = entropyMap.blockSize || 8;
+              // derive grid
+              let maxX = 0, maxY = 0, minX = Infinity, minY = Infinity;
+              for (const b of blocks) { 
+                if (b.x > maxX) maxX = b.x; if (b.y > maxY) maxY = b.y; 
+                if (b.x < minX) minX = b.x; if (b.y < minY) minY = b.y;
+              }
+              const cols = Math.max(1, Math.ceil((maxX - minX + blockSize) / blockSize));
+              const rows = Math.max(1, Math.ceil((maxY - minY + blockSize) / blockSize));
+              const cellW = panelW / cols;
+              const cellH = panelH / rows;
+              for (const b of blocks) {
+                const norm = (b.entropy - minEntropy) / (maxEntropy - minEntropy);
+                const intensity = Math.max(0, Math.min(255, Math.floor(norm * 255)));
+                doc.save();
+                const col = Math.floor((b.x - minX) / blockSize);
+                const row = Math.floor((b.y - minY) / blockSize);
+                doc.fillColor([intensity, intensity, intensity]).rect(x + col * cellW, y + row * cellH, Math.ceil(cellW), Math.ceil(cellH)).fill();
+                doc.restore();
+              }
+            }
+
+            // LSB Heatmap (binned to avoid sparsity/aliasing)
+            x = 50 + panelW + gap; y = 80;
+            drawPanelTitle('LSB Heatmap', x, y);
+            y += 16;
+            doc.rect(x, y, panelW, panelH).stroke('#ddd');
+            if (Array.isArray(lsbHeatmap.data)) {
+              const points = lsbHeatmap.data;
+              let maxX = 0, maxY = 0, minX = Infinity, minY = Infinity;
+              for (const p of points) { if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y; if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; }
+              const cols = 80, rows = 60; // bins
+              const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ sum: 0, count: 0 })));
+              for (const p of points) {
+                const gx = Math.min(cols - 1, Math.max(0, Math.floor(((p.x - minX) / (maxX - minX + 1e-6)) * cols)));
+                const gy = Math.min(rows - 1, Math.max(0, Math.floor(((p.y - minY) / (maxY - minY + 1e-6)) * rows)));
+                grid[gy][gx].sum += (p.lsb || 0);
+                grid[gy][gx].count += 1;
+              }
+              const cellW = panelW / cols;
+              const cellH = panelH / rows;
+              for (let gy = 0; gy < rows; gy++) {
+                for (let gx = 0; gx < cols; gx++) {
+                  const cell = grid[gy][gx];
+                  const mean = cell.count ? cell.sum / (cell.count * 3) : 0; // normalize to [0,1]
+                  const intensity = Math.floor(mean * 255);
+                  doc.save();
+                  doc.fillColor([0, intensity, 255]).rect(x + gx * cellW, y + gy * cellH, Math.ceil(cellW), Math.ceil(cellH)).fill();
+                  doc.restore();
+                }
+              }
+            }
+
+            // Histogram
+            x = 50; y = 80 + panelH + gap + 16;
+            drawPanelTitle('Color Histogram', x, y - 16);
+            doc.rect(x, y, panelW, panelH).stroke('#ddd');
+            const bins = 256;
+            const ch = histogram.data || { r: {}, g: {}, b: {} };
+            let maxCount = 1;
+            for (const k of ['r','g','b']) for (let i = 0; i < bins; i++) maxCount = Math.max(maxCount, ch[k][i] || 0);
+            const plot = (key, color) => {
+              doc.save();
+              doc.strokeColor(color).lineWidth(0.8);
+              for (let i = 0; i < bins; i++) {
+                const val = ch[key][i] || 0;
+                const px = x + (i / (bins - 1)) * panelW;
+                const py = y + panelH - (val / maxCount) * panelH;
+                if (i === 0) doc.moveTo(px, py); else doc.lineTo(px, py);
+              }
+              doc.stroke();
+              doc.restore();
+            };
+            plot('r', '#ef4444');
+            plot('g', '#22c55e');
+            plot('b', '#3b82f6');
+
+            // Pixel Difference Map (binned for smoothness)
+            x = 50 + panelW + gap; y = 80 + panelH + gap;
+            drawPanelTitle('Pixel Difference', x, y - 16);
+            doc.rect(x, y, panelW, panelH).stroke('#ddd');
+            if (Array.isArray(pixelDiff.data)) {
+              const pts = pixelDiff.data;
+              let maxX = 0, maxY = 0, minX = Infinity, minY = Infinity, maxDiff = -Infinity, minDiff = Infinity;
+              for (const p of pts) { 
+                if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y; 
+                if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; 
+                if (p.diff > maxDiff) maxDiff = p.diff; if (p.diff < minDiff) minDiff = p.diff;
+              }
+              if (maxDiff === minDiff) maxDiff = minDiff + 1;
+              const cols = 80, rows = 60;
+              const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ sum: 0, count: 0 })));
+              for (const p of pts) {
+                const gx = Math.min(cols - 1, Math.max(0, Math.floor(((p.x - minX) / (maxX - minX + 1e-6)) * cols)));
+                const gy = Math.min(rows - 1, Math.max(0, Math.floor(((p.y - minY) / (maxY - minY + 1e-6)) * rows)));
+                const norm = (p.diff - minDiff) / (maxDiff - minDiff);
+                grid[gy][gx].sum += norm;
+                grid[gy][gx].count += 1;
+              }
+              const cellW = panelW / cols;
+              const cellH = panelH / rows;
+              for (let gy = 0; gy < rows; gy++) {
+                for (let gx = 0; gx < cols; gx++) {
+                  const cell = grid[gy][gx];
+                  const mean = cell.count ? cell.sum / cell.count : 0;
+                  const intensity = Math.floor(mean * 255);
+                  doc.save();
+                  doc.fillColor([intensity, 0, 0]).rect(x + gx * cellW, y + gy * cellH, Math.ceil(cellW), Math.ceil(cellH)).fill();
+                  doc.restore();
+                }
+              }
+            }
+          }
+        } catch (vizErr) {
+          // Non-fatal: visualization rendering failed
+        }
+
+        doc.end();
+      } catch (err) {
+        reject(err);
+      }
+    });
   }
 
   async generateJSONReport(filePath, redactSecret) {
     const fileStats = await fs.stat(filePath);
-    const fileHash = crypto.createHash('sha256').update(await fs.readFile(filePath)).toString('hex');
+    const fileHash = crypto
+      .createHash('sha256')
+      .update(await fs.readFile(filePath))
+      .digest('hex');
     
     const report = {
       metadata: {
@@ -427,9 +623,33 @@ class Forensic {
       if (signature[0] === 0x52 && signature[1] === 0x49 && signature[2] === 0x46 && signature[3] === 0x46) {
         return 'audio'; // WAV
       }
+      // MP3 with ID3 header
+      if (signature[0] === 0x49 && signature[1] === 0x44 && signature[2] === 0x33) {
+        return 'audio';
+      }
+      // MP3 frame sync ff fb
+      if (signature[0] === 0xFF && (signature[1] & 0xE0) === 0xE0) {
+        return 'audio';
+      }
+      // OGG
+      if (signature[0] === 0x4F && signature[1] === 0x67 && signature[2] === 0x67 && signature[3] === 0x53) {
+        return 'audio';
+      }
+      // FLAC
+      if (signature[0] === 0x66 && signature[1] === 0x4C && signature[2] === 0x61 && signature[3] === 0x43) {
+        return 'audio';
+      }
     }
     
     return 'unknown';
+  }
+
+  isWav(buffer) {
+    if (buffer.length >= 12) {
+      return buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+             buffer[8] === 0x57 && buffer[9] === 0x41 && buffer[10] === 0x56 && buffer[11] === 0x45;
+    }
+    return false;
   }
 
   calculateEntropy(data) {

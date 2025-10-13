@@ -198,6 +198,19 @@ const ConfidenceScore = styled.div`
   }};
 `;
 
+const VerdictBadge = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: ${props => props.theme.spacing.xs};
+  padding: ${props => props.theme.spacing.xs} ${props => props.theme.spacing.sm};
+  border-radius: ${props => props.theme.borderRadius.sm};
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: ${props => props.$positive ? props.theme.colors.success : props.theme.colors.error};
+  background-color: ${props => props.$positive ? props.theme.colors.success + '15' : props.theme.colors.error + '15'};
+  border: 1px solid ${props => props.$positive ? props.theme.colors.success + '40' : props.theme.colors.error + '40'};
+`;
+
 const AlgorithmList = styled.div`
   margin-bottom: ${props => props.theme.spacing.lg};
 `;
@@ -314,7 +327,8 @@ function Analyze() {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'image/*': ['.png', '.jpg', '.jpeg', '.bmp', '.tiff'],
+      // Remove JPEG from allowed image inputs for analysis as requested
+      'image/*': ['.png', '.bmp', '.tiff'],
       'audio/*': ['.wav', '.mp3', '.flac', '.aac', '.m4a']
     },
     multiple: false
@@ -351,6 +365,42 @@ function Analyze() {
     }
   };
 
+  const handleGenerateReport = async (format) => {
+    if (!file) {
+      toast.error('Please upload a file');
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('format', format);
+      formData.append('redactSecret', 'false');
+
+      const response = await fetch('/api/forensic/report', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `forensic-report.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        toast.success(`Report generated as ${format.toUpperCase()}`);
+      } else {
+        toast.error('Report generation failed');
+      }
+    } catch (error) {
+      toast.error('An error occurred while generating the report');
+    }
+  };
+
   const renderPreview = () => {
     if (!file) return null;
 
@@ -382,10 +432,15 @@ function Analyze() {
             <BarChart3 size={20} />
             Analysis Results
           </ResultTitle>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <VerdictBadge $positive={!!analysis.isStego}>
+              {analysis.verdict || (analysis.isStego ? 'Likely Steganography Detected' : 'No Significant Evidence')}
+            </VerdictBadge>
           <ConfidenceScore score={analysis.confidence}>
             <TrendingUp size={16} />
             {analysis.confidence}% Confidence
           </ConfidenceScore>
+          </div>
         </ResultHeader>
 
         <FileInfo>
@@ -428,17 +483,23 @@ function Analyze() {
                 <strong>{key}:</strong> {typeof value === 'object' ? JSON.stringify(value) : value}
               </EvidenceItem>
             ))}
+            {!analysis.evidence && (
+              <EvidenceItem>
+                <Info size={16} />
+                No additional evidence available.
+              </EvidenceItem>
+            )}
           </EvidenceList>
         </EvidenceSection>
 
         <div style={{ marginTop: '1rem', display: 'flex', gap: '1rem' }}>
-          <Button $variant="primary">
+          <Button $variant="primary" onClick={() => handleGenerateReport('pdf')}>
             <FileText size={16} />
-            Generate Report
+            Generate Report (PDF)
           </Button>
-          <Button>
+          <Button onClick={() => handleGenerateReport('json')}>
             <Download size={16} />
-            Export Data
+            Export Data (JSON)
           </Button>
         </div>
       </AnalysisResult>
@@ -471,7 +532,7 @@ function Analyze() {
                 {isDragActive ? 'Drop the file here' : 'Drag & drop a file here'}
               </DropzoneText>
               <DropzoneSubtext>
-                Images: PNG, JPG, JPEG, BMP, TIFF
+                Images: PNG, BMP, TIFF (JPEG disabled)
                 <br />
                 Audio: WAV, MP3, FLAC, AAC, M4A
               </DropzoneSubtext>
@@ -542,9 +603,7 @@ function Analyze() {
       <InfoBox type="warning">
         <AlertCircle size={20} color="#f59e0b" />
         <InfoText>
-          <strong>Security Notice:</strong> This tool is for educational and authorized use only. 
-          All activities are logged and monitored. Ensure you have proper authorization before 
-          using steganography techniques.
+          <strong>Security Notice:</strong>  Dont use this tool for malicious purposes.
         </InfoText>
       </InfoBox>
     </PageContainer>

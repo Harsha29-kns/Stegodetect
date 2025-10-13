@@ -315,6 +315,12 @@ app.post('/api/analyze', upload.single('file'), cleanupFiles, async (req, res) =
       return res.status(400).json({ error: 'No file provided' });
     }
 
+    // Explicitly reject JPEG images for analysis
+    const isJpeg = req.file.mimetype === 'image/jpeg' || /\.(jpe?g)$/i.test(req.file.originalname || '');
+    if (isJpeg) {
+      return res.status(415).json({ error: 'JPEG files are not accepted for analysis. Please use a non-JPEG format.' });
+    }
+
     const analysis = await detection.analyzeFile(req.file.path);
     res.json(analysis);
   } catch (error) {

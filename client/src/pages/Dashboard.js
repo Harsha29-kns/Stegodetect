@@ -180,6 +180,35 @@ const RecentActivity = styled.div`
   box-shadow: ${props => props.theme.shadows.sm};
 `;
 
+const Credits = styled.div`
+  background-color: ${props => props.theme.colors.surface};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.lg};
+  padding: ${props => props.theme.spacing.xl};
+  box-shadow: ${props => props.theme.shadows.sm};
+  margin-top: ${props => props.theme.spacing.xxl};
+`;
+
+const CreditsTitle = styled.h3`
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: ${props => props.theme.colors.text};
+  margin-bottom: ${props => props.theme.spacing.md};
+`;
+
+const CreditsGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: ${props => props.theme.spacing.md};
+`;
+
+const CreditCard = styled.div`
+  background-color: ${props => props.theme.colors.background};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  padding: ${props => props.theme.spacing.md};
+`;
+
 const ActivityHeader = styled.div`
   display: flex;
   align-items: center;
@@ -403,17 +432,27 @@ function Dashboard() {
         ))}
       </StatsGrid>
 
-      <SecurityNotice>
+     <SecurityNotice>
         <NoticeHeader>
           <AlertTriangle size={24} color="#f59e0b" />
           <NoticeTitle>Security Notice</NoticeTitle>
         </NoticeHeader>
         <NoticeContent>
-          This tool is designed for educational purposes and authorized forensic analysis only. 
-          All activities are logged and monitored. Users are responsible for complying with applicable 
-          laws and regulations. Unauthorized use of steganography for malicious purposes is strictly prohibited.
+          
         </NoticeContent>
       </SecurityNotice>
+
+      <Credits>
+        <CreditsTitle>Developers / Authors</CreditsTitle>
+        <CreditsGrid>
+          <CreditCard>1. Ch Kumara Naga Sri Harsha</CreditCard>
+          <CreditCard>2. M J Bhuvan</CreditCard>
+          <CreditCard>3. M Meghana</CreditCard>
+          <CreditCard>4. P .Padma</CreditCard>
+        </CreditsGrid>
+        <CreditsTitle style={{ marginTop: '1rem' }}>Guidance</CreditsTitle>
+        <CreditCard>Dr. K. Venkatesh</CreditCard>
+      </Credits>
 
       <ActionsGrid>
         {actions.map((action, index) => (

@@ -1,14 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useDropzone } from 'react-dropzone';
 import { 
   Upload, 
   FileText, 
-  Eye, 
   Download,
   AlertCircle,
-  CheckCircle,
-  Info,
   Shield,
   BarChart3,
   Image,
@@ -186,6 +183,37 @@ const VisualizationContent = styled.div`
   font-size: 0.875rem;
 `;
 
+const VizCaption = styled.div`
+  margin-top: ${props => props.theme.spacing.xs};
+  font-size: 0.75rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
+const ProgressWrapper = styled.div`
+  margin-top: ${props => props.theme.spacing.md};
+`;
+
+const ProgressTrack = styled.div`
+  width: 100%;
+  height: 8px;
+  background-color: ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.sm};
+  overflow: hidden;
+`;
+
+const ProgressFill = styled.div`
+  height: 100%;
+  width: ${props => props.$value}%;
+  transition: width 0.2s ease;
+  background: linear-gradient(90deg, ${props => props.theme.colors.primary}, ${props => props.theme.colors.primary + '90'});
+`;
+
+const ProgressText = styled.div`
+  margin-top: ${props => props.theme.spacing.xs};
+  font-size: 0.8rem;
+  color: ${props => props.theme.colors.textSecondary};
+`;
+
 const ReportContainer = styled.div`
   margin-top: ${props => props.theme.spacing.lg};
   padding: ${props => props.theme.spacing.lg};
@@ -287,6 +315,7 @@ function Forensic() {
   const [file, setFile] = useState(null);
   const [visualizations, setVisualizations] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
 
   const onDrop = (acceptedFiles) => {
     const file = acceptedFiles[0];
@@ -312,6 +341,13 @@ function Forensic() {
     }
 
     setLoading(true);
+    setProgress(0);
+    // Simulated progress ticker (for long audio processing)
+    let current = 0;
+    const ticker = setInterval(() => {
+      current = Math.min(95, current + (file.type.startsWith('audio/') ? 2 : 5));
+      setProgress(current);
+    }, 300);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -332,6 +368,8 @@ function Forensic() {
     } catch (error) {
       toast.error('An error occurred during visualization');
     } finally {
+      clearInterval(ticker);
+      setProgress(100);
       setLoading(false);
     }
   };
@@ -396,17 +434,30 @@ function Forensic() {
   const renderVisualizations = () => {
     if (!visualizations) return null;
 
+    const items = visualizations.visualizations || [];
+    if (!items.length) {
+      return (
+        <InfoBox type="warning">
+          <AlertCircle size={20} color="#f59e0b" />
+          <InfoText>No visualizations were generated for this file.</InfoText>
+        </InfoBox>
+      );
+    }
+
     return (
       <VisualizationGrid>
-        {visualizations.visualizations.map((viz, index) => (
+        {items.map((viz, index) => (
           <VisualizationCard key={index}>
             <VisualizationTitle>
               <BarChart3 size={16} />
               {viz.title}
             </VisualizationTitle>
             <VisualizationContent>
-              {viz.description}
+              <VisualizationCanvas viz={viz} />
             </VisualizationContent>
+            {viz.description && (
+              <VizCaption>{viz.description}</VizCaption>
+            )}
           </VisualizationCard>
         ))}
       </VisualizationGrid>
@@ -488,6 +539,19 @@ function Forensic() {
           >
             {loading ? 'Generating Visualizations...' : 'Generate Visualizations'}
           </Button>
+
+          {loading && (
+            <ProgressWrapper>
+              <ProgressTrack>
+                <ProgressFill $value={progress} />
+              </ProgressTrack>
+              <ProgressText>
+                {file?.type?.startsWith('audio/')
+                  ? 'Processing audio — spectrogram generation can take time. Please wait...'
+                  : 'Processing...'}
+              </ProgressText>
+            </ProgressWrapper>
+          )}
         </Section>
 
         <Section>
@@ -574,9 +638,7 @@ function Forensic() {
       <InfoBox type="warning">
         <AlertCircle size={20} color="#f59e0b" />
         <InfoText>
-          <strong>Security Notice:</strong> This tool is for educational and authorized use only. 
-          All activities are logged and monitored. Ensure you have proper authorization before 
-          using steganography techniques.
+          <strong>Security Notice:</strong>  Dont use this tool for malicious purposes.
         </InfoText>
       </InfoBox>
     </PageContainer>
@@ -584,3 +646,253 @@ function Forensic() {
 }
 
 export default Forensic;
+
+// Renders simple canvas/SVG for each visualization type coming from server
+function VisualizationCanvas({ viz }) {
+  const canvasRef = useRef(null);
+
+  const drawEntropyMap = (ctx, width, height, data, blockSize) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    // Normalize entropy to [0,1] using safe reducer (no spread)
+    let maxEntropy = 1;
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i]?.entropy || 0;
+      if (v > maxEntropy) maxEntropy = v;
+    }
+    const scaleX = width / Math.max(1, Math.ceil(width / blockSize));
+    const scaleY = height / Math.max(1, Math.ceil(height / blockSize));
+    data.forEach(({ x, y, entropy }) => {
+      const intensity = Math.floor((entropy / maxEntropy) * 255);
+      ctx.fillStyle = `rgb(${intensity}, ${intensity}, ${intensity})`;
+      ctx.fillRect(Math.floor((x / blockSize) * scaleX), Math.floor((y / blockSize) * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+    });
+  };
+
+  const drawLSBHeatmap = (ctx, width, height, data) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    let maxX = 1, maxY = 1;
+    for (let i = 0; i < data.length; i++) {
+      const d = data[i];
+      if (!d) continue;
+      if (d.x > maxX) maxX = d.x;
+      if (d.y > maxY) maxY = d.y;
+    }
+    const scaleX = width / (maxX + 1);
+    const scaleY = height / (maxY + 1);
+    // Decimate to avoid drawing millions of rects
+    const stride = Math.ceil(data.length / 80000);
+    for (let i = 0; i < data.length; i += stride) {
+      const { x, y, lsb } = data[i];
+      // lsb in {0..3} → map to blue heatmap
+      const intensity = Math.floor((lsb / 3) * 255);
+      ctx.fillStyle = `rgb(0, ${intensity}, 255)`;
+      ctx.fillRect(Math.floor(x * scaleX), Math.floor(y * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+    }
+  };
+
+  const drawHistogram = (ctx, width, height, channels) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    const bins = 256;
+    const padding = 20;
+    const plotW = width - padding * 2;
+    const plotH = height - padding * 2;
+    const colors = {
+      r: 'rgba(239,68,68,0.7)',
+      g: 'rgba(34,197,94,0.7)',
+      b: 'rgba(59,130,246,0.7)'
+    };
+    let maxCount = 1;
+    for (const key of ['r','g','b']) {
+      const ch = channels[key] || {};
+      for (let i = 0; i < bins; i++) {
+        const v = ch[i] || 0;
+        if (v > maxCount) maxCount = v;
+      }
+    }
+    const drawChannel = (chKey) => {
+      ctx.beginPath();
+      ctx.strokeStyle = colors[chKey];
+      ctx.lineWidth = 1;
+      for (let i = 0; i < bins; i++) {
+        const x = padding + (i / (bins - 1)) * plotW;
+        const count = channels[chKey][i] || 0;
+        const y = padding + plotH - (count / maxCount) * plotH;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+    drawChannel('r');
+    drawChannel('g');
+    drawChannel('b');
+  };
+
+  const drawPixelDiff = (ctx, width, height, data) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    let maxX = 1, maxY = 1, maxDiff = 1;
+    for (let i = 0; i < data.length; i++) {
+      const d = data[i];
+      if (!d) continue;
+      if (d.x > maxX) maxX = d.x;
+      if (d.y > maxY) maxY = d.y;
+      if (d.diff > maxDiff) maxDiff = d.diff;
+    }
+    const scaleX = width / (maxX + 1);
+    const scaleY = height / (maxY + 1);
+    const stride = Math.ceil(data.length / 80000);
+    for (let i = 0; i < data.length; i += stride) {
+      const { x, y, diff } = data[i];
+      const intensity = Math.floor((diff / maxDiff) * 255);
+      ctx.fillStyle = `rgb(${intensity}, 0, 0)`;
+      ctx.fillRect(Math.floor(x * scaleX), Math.floor(y * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+    }
+  };
+
+  const drawChiSquare = (ctx, width, height, data) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '12px sans-serif';
+    const lines = [
+      `chi²: ${data.chiSquare?.toFixed ? data.chiSquare.toFixed(2) : data.chiSquare}`,
+      `p-value: ${typeof data.pValue === 'number' ? data.pValue.toExponential(2) : data.pValue}`,
+      `significant: ${data.isSignificant ? 'Yes' : 'No'}`
+    ];
+    lines.forEach((t, i) => ctx.fillText(t, 10, 20 + i * 18));
+  };
+
+  const drawRS = (ctx, width, height, data) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    // Plot regular vs singular difference as scatter density
+    let maxReg = 1, maxSing = 1;
+    for (let i = 0; i < data.length; i++) {
+      const d = data[i];
+      if (!d) continue;
+      if (d.regular > maxReg) maxReg = d.regular;
+      if (d.singular > maxSing) maxSing = d.singular;
+    }
+    const stride = Math.ceil(data.length / 5000);
+    for (let i = 0; i < data.length; i += stride) {
+      const { regular, singular } = data[i];
+      const x = (regular / maxReg) * width;
+      const y = height - (singular / maxSing) * height;
+      ctx.fillStyle = 'rgba(99,102,241,0.5)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  };
+
+  const drawAudio = (ctx, width, height, viz) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    if (viz.type === 'spectrogram' && Array.isArray(viz.data) && viz.data.length) {
+      const rows = viz.data.length;
+      const cols = viz.data[0].length;
+      const cellW = Math.max(1, Math.floor(width / cols));
+      const cellH = Math.max(1, Math.floor(height / rows));
+      // Find max for normalization
+      let max = 1;
+      for (let r = 0; r < rows; r++) {
+        const row = viz.data[r];
+        for (let c = 0; c < row.length; c++) {
+          const v = row[c];
+          if (v > max) max = v;
+        }
+      }
+      for (let r = 0; r < rows; r++) {
+        const row = viz.data[r];
+        for (let c = 0; c < row.length; c++) {
+          const norm = row[c] / max;
+          const intensity = Math.floor(norm * 255);
+          // simple magma-like palette: purple->orange
+          const rCol = Math.min(255, Math.floor(intensity * 1.2));
+          const gCol = Math.floor(intensity * 0.6);
+          const bCol = 255 - intensity;
+          ctx.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+          ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
+        }
+      }
+      return;
+    }
+    if (viz.type === 'phase-plot' && Array.isArray(viz.data)) {
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < viz.data.length; i++) {
+        const p = viz.data[i];
+        const x = (i / (viz.data.length - 1)) * width;
+        // phase in [-pi,pi] -> [0,1]
+        const norm = (p.phase + Math.PI) / (2 * Math.PI);
+        const y = height - norm * height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      return;
+    }
+    if (viz.type === 'audio-histogram' && viz.data) {
+      const entries = Object.entries(viz.data);
+      entries.sort((a, b) => Number(a[0]) - Number(b[0]));
+      let maxCount = 1;
+      for (const [, v] of entries) maxCount = Math.max(maxCount, v);
+      ctx.strokeStyle = '#22c55e';
+      ctx.beginPath();
+      for (let i = 0; i < entries.length; i++) {
+        const x = (i / (entries.length - 1)) * width;
+        const y = height - (entries[i][1] / maxCount) * height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      return;
+    }
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(viz.description || viz.title, 10, 20);
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width;
+    const height = canvas.height;
+    try {
+      if (viz.type === 'entropy-map') {
+        drawEntropyMap(ctx, width, height, viz.data || [], viz.blockSize || 8);
+      } else if (viz.type === 'lsb-heatmap') {
+        drawLSBHeatmap(ctx, width, height, viz.data || []);
+      } else if (viz.type === 'histogram') {
+        drawHistogram(ctx, width, height, viz.data || { r: {}, g: {}, b: {} });
+      } else if (viz.type === 'pixel-diff') {
+        drawPixelDiff(ctx, width, height, viz.data || []);
+      } else if (viz.type === 'chi-square-plot') {
+        drawChiSquare(ctx, width, height, viz.data || {});
+      } else if (viz.type === 'rs-analysis') {
+        drawRS(ctx, width, height, viz.data || []);
+      } else if (viz.type?.startsWith('audio') || viz.type === 'spectrogram' || viz.type === 'phase-plot') {
+        drawAudio(ctx, width, height, viz);
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(viz.description || 'No preview available', 10, 20);
+      }
+    } catch (e) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('Failed to render visualization', 10, 20);
+    }
+  }, [viz]);
+
+  return (
+    <canvas ref={canvasRef} width={560} height={180} style={{ width: '100%', height: '100%' }} />
+  );
+}

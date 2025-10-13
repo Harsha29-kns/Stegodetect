@@ -1,16 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useDropzone } from 'react-dropzone';
 import { 
   Upload, 
   Music, 
-  Lock, 
   Settings, 
-  Play, 
   Download,
   AlertCircle,
-  CheckCircle,
-  Info
+  CheckCircle
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -216,6 +213,34 @@ const SpectrogramContainer = styled.div`
   font-size: 0.875rem;
 `;
 
+const BarsContainer = styled.div`
+  width: 100%;
+  height: 120px;
+  background-color: ${props => props.theme.colors.background};
+  border: 1px solid ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.md};
+  margin-top: ${props => props.theme.spacing.sm};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`;
+
+const ProgressTrack = styled.div`
+  width: 100%;
+  height: 6px;
+  background-color: ${props => props.theme.colors.border};
+  border-radius: ${props => props.theme.borderRadius.sm};
+  overflow: hidden;
+  margin-top: ${props => props.theme.spacing.sm};
+`;
+
+const ProgressFill = styled.div`
+  height: 100%;
+  width: ${props => props.$value}%;
+  transition: width 0.1s linear;
+  background: linear-gradient(90deg, ${props => props.theme.colors.primary}, ${props => props.theme.colors.primary + '90'});
+`;
+
 const ResultContainer = styled.div`
   margin-top: ${props => props.theme.spacing.lg};
   padding: ${props => props.theme.spacing.lg};
@@ -266,9 +291,12 @@ function EmbedAudio() {
   const [password, setPassword] = useState('');
   const [algorithm, setAlgorithm] = useState('lsb');
   const [encryption, setEncryption] = useState('aes-256-gcm');
-  const [parameters, setParameters] = useState({});
+  const [parameters] = useState({});
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const canvasRef = useRef(null);
+  const barsRef = useRef(null);
+  const [vizProgress, setVizProgress] = useState(0);
 
   const algorithms = [
     { value: 'lsb', label: 'LSB (Least Significant Bit)' },
@@ -342,6 +370,102 @@ function EmbedAudio() {
     }
   };
 
+  // Draw a lightweight spectrogram after file selection
+  useEffect(() => {
+    let cancelled = false;
+    const drawSpectrogram = async () => {
+      const canvas = canvasRef.current;
+      if (!canvas || !audio) return;
+      const ctx = canvas.getContext('2d');
+      const width = (canvas.width = 600);
+      const height = (canvas.height = 200);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      try {
+        const arrayBuffer = await audio.arrayBuffer();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await audioCtx.decodeAudioData(arrayBuffer);
+        const channel = decoded.getChannelData(0);
+        // Windowed naive DFT for small frames
+        const frameSize = 256;
+        const hop = 128;
+        const maxFrames = Math.min(400, Math.floor((channel.length - frameSize) / hop));
+        const bins = 64; // first 64 frequencies
+        const frames = [];
+        const avg = new Array(bins).fill(0);
+        const allValues = [];
+        for (let i = 0; i < maxFrames; i++) {
+          const start = i * hop;
+          const frame = channel.slice(start, start + frameSize);
+          const mags = new Array(bins).fill(0);
+          for (let k = 0; k < bins; k++) {
+            let re = 0, im = 0;
+            const angK = (2 * Math.PI * k) / frameSize;
+            for (let n = 0; n < frameSize; n++) {
+              const x = frame[n];
+              const ang = angK * n;
+              re += x * Math.cos(ang);
+              im -= x * Math.sin(ang);
+            }
+            // Log-scaled magnitude for better contrast
+            const mag = Math.log1p(Math.hypot(re, im));
+            mags[k] = mag;
+            avg[k] += mag;
+            allValues.push(mag);
+          }
+          frames.push(mags);
+          setVizProgress(Math.floor(((i + 1) / maxFrames) * 100));
+        }
+        if (cancelled) return;
+        // Determine robust max using 95th percentile to avoid outliers
+        allValues.sort((a,b) => a - b);
+        const p95 = allValues[Math.floor(allValues.length * 0.95)] || 1;
+        const robustMax = Math.max(1e-6, p95);
+        // Draw
+        const cellW = width / Math.max(1, frames.length);
+        const cellH = height / bins;
+        for (let i = 0; i < frames.length; i++) {
+          const row = frames[i];
+          for (let k = 0; k < bins; k++) {
+            const norm = Math.min(1, row[k] / robustMax);
+            // Purple-Orange palette for higher contrast
+            const r = Math.floor(255 * Math.pow(norm, 0.6));
+            const g = Math.floor(64 + 191 * norm);
+            const b = Math.floor(255 * (1 - norm));
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.fillRect(Math.floor(i * cellW), Math.floor(height - (k + 1) * cellH), Math.ceil(cellW), Math.ceil(cellH));
+          }
+        }
+        // Draw spectrum bars (averaged)
+        const barsCanvas = barsRef.current;
+        if (barsCanvas) {
+          const bctx = barsCanvas.getContext('2d');
+          const bw = (barsCanvas.width = 600);
+          const bh = (barsCanvas.height = 120);
+          bctx.fillStyle = '#ffffff';
+          bctx.fillRect(0, 0, bw, bh);
+          const maxAvg = Math.max(1e-6, Math.max(...avg));
+          const barW = Math.max(2, Math.floor(bw / bins) - 1);
+          for (let k = 0; k < bins; k++) {
+            const h = Math.floor((avg[k] / maxAvg) * (bh - 10));
+            bctx.fillStyle = '#3b82f6';
+            bctx.fillRect(k * (barW + 1), bh - h, barW, h);
+          }
+        }
+        setVizProgress(100);
+        audioCtx.close();
+      } catch (e) {
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('Failed to render spectrogram', 10, 20);
+      }
+    };
+    drawSpectrogram();
+    return () => {
+      cancelled = true;
+    };
+  }, [audio]);
+
   const handleDownload = async (filePath) => {
     try {
       const response = await fetch(`/api/download/${encodeURIComponent(filePath)}`);
@@ -402,8 +526,14 @@ function EmbedAudio() {
                 Your browser does not support the audio element.
               </AudioPlayer>
               <SpectrogramContainer>
-                Spectrogram visualization will appear here
+                <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
               </SpectrogramContainer>
+              <ProgressTrack>
+                <ProgressFill $value={vizProgress} />
+              </ProgressTrack>
+              <BarsContainer>
+                <canvas ref={barsRef} style={{ width: '100%', height: '100%' }} />
+              </BarsContainer>
             </PreviewContainer>
           )}
         </Section>
@@ -504,9 +634,7 @@ function EmbedAudio() {
       <InfoBox type="warning">
         <AlertCircle size={20} color="#f59e0b" />
         <InfoText>
-          <strong>Security Notice:</strong> This tool is for educational and authorized use only. 
-          All activities are logged and monitored. Ensure you have proper authorization before 
-          using steganography techniques.
+          <strong>Security Notice:</strong>  Dont use this tool for malicious purposes.
         </InfoText>
       </InfoBox>
     </PageContainer>

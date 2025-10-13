@@ -27,6 +27,9 @@ class Encryption {
 
   async decrypt(encryptedData, password, algorithm = 'aes-256-gcm') {
     try {
+      if (algorithm === 'auto') {
+        return await this.autoDecrypt(encryptedData, password);
+      }
       const decryptFunction = this.getDecryptFunction(algorithm);
       if (!decryptFunction) {
         throw new Error(`Unknown decryption algorithm: ${algorithm}`);
@@ -36,6 +39,22 @@ class Encryption {
     } catch (error) {
       throw new Error(`Decryption failed: ${error.message}`);
     }
+  }
+
+  async autoDecrypt(encryptedData, password) {
+    const candidates = ['aes-256-gcm', 'chacha20-poly1305', 'aes-ctr-hmac'];
+    let lastErr = null;
+    for (const alg of candidates) {
+      try {
+        const fn = this.getDecryptFunction(alg);
+        if (!fn) continue;
+        return await fn(encryptedData, password);
+      } catch (err) {
+        lastErr = err;
+        continue;
+      }
+    }
+    throw new Error(lastErr?.message || 'Unable to decrypt with known algorithms');
   }
 
   // AES-256-GCM Implementation
